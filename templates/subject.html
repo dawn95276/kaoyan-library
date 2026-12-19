@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, subject_badge, material_card, empty_state %}
+{% block title %}{{ subject.name }} · 考研资料库{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('dashboard.index') }}">总览</a>
+  {{ icon('chevron-right', 13) }}
+  {% if parent_subject %}
+    <a href="{{ url_for('subjects.index', slug=parent_subject.slug) }}">{{ parent_subject.short_name }}</a>
+    {{ icon('chevron-right', 13) }}
+  {% endif %}
+  <span>{{ subject.name }}</span>
+</nav>
+
+<section class="subject-hero" style="--c: {{ subject.color }}">
+  <div class="subject-hero-main">
+    {{ subject_badge(subject, 'xl') }}
+    <div>
+      <p class="hero-eyebrow">{{ subject.exam_info }}</p>
+      <h1>{{ subject.name }}</h1>
+      <p class="subject-desc">{{ subject.description }}</p>
+    </div>
+  </div>
+  <div class="subject-hero-stats">
+    <div class="sh-stat"><b>{{ subject_stat.total }}</b><span>份资料</span></div>
+    <div class="sh-stat"><b>{{ subject_stat.done }}</b><span>已学完</span></div>
+    <div class="sh-stat"><b>{{ subject_stat.minutes|minutes }}</b><span>累计专注</span></div>
+    <div class="sh-progress">
+      <div class="track"><i style="width: {{ subject_stat.percent }}%"></i></div>
+      <span>完成度 {{ subject_stat.percent }}%</span>
+    </div>
+  </div>
+  <div class="subject-hero-actions">
+    <button class="btn btn-primary" data-open-upload>{{ icon('upload', 17) }} 上传到此板块</button>
+    <a class="btn btn-ghost" href="{{ url_for('notes.new', subject_id=subject.id) }}">{{ icon('pen', 16) }} 写笔记</a>
+  </div>
+</section>
+
+{% if boards %}
+<div class="board-cards">
+  <a class="board-card {{ 'is-active' if not board }}" href="{{ url_for('subjects.index', slug=subject.slug) }}">
+    <span class="board-name">全部 408</span>
+    <span class="board-meta">{{ subject_stat.total }} 份资料</span>
+  </a>
+  {% for c in boards %}
+  <a class="board-card {{ 'is-active' if board and board.id == c.id }}"
+     href="{{ url_for('subjects.index', slug=subject.slug) }}?board={{ c.slug }}" style="--c: {{ c.color }}">
+    {{ subject_badge(c, 'md') }}
+    <span class="board-name">{{ c.name }}</span>
+    <span class="board-meta">{{ c.count }} 份 · 完成 {{ c.done }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>
+      {% if board %}{{ board.name }}{% elif subject.parent_id %}本板块{% else %}{{ subject.short_name }}{% endif %}资料
+      <span class="count-chip">{{ materials|length }}</span>
+    </h2>
+    <div class="head-actions">
+      <a class="link-more" href="{{ url_for('materials.index', subject=subject.slug) }}">在资料库中查看 {{ icon('chevron-right', 14) }}</a>
+    </div>
+  </header>
+
+  <form class="filter-bar" method="get"
+        action="{{ url_for('subjects.index', slug=subject.slug) }}">
+    {% if board %}<input type="hidden" name="board" value="{{ board.slug }}">{% endif %}
+    <div class="filter-search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="在本科目内搜索…">
+    </div>
+    <select name="category" data-autosubmit>
+      <option value="">全部类型</option>
+      {% for cat in categories %}
+      <option value="{{ cat }}" {{ 'selected' if filters.category == cat }}>{{ cat }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" data-autosubmit>
+      <option value="">全部状态</option>
+      {% for key, label in status_labels.items() %}
+      <option value="{{ key }}" {{ 'selected' if filters.status == key }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    {% if tags %}
+    <select name="tag" data-autosubmit>
+      <option value="">全部标签</option>
+      {% for tag in tags %}
+      <option value="{{ tag }}" {{ 'selected' if filters.tag == tag }}># {{ tag }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <select name="sort" data-autosubmit>
+      <option value="new" {{ 'selected' if filters.sort == 'new' }}>最新上传</option>
+      <option value="old" {{ 'selected' if filters.sort == 'old' }}>最早上传</option>
+      <option value="title" {{ 'selected' if filters.sort == 'title' }}>按标题</option>
+      <option value="size" {{ 'selected' if filters.sort == 'size' }}>按大小</option>
+      <option value="progress" {{ 'selected' if filters.sort == 'progress' }}>按进度</option>
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter', 15) }} 筛选</button>
+    {% if filters.q or filters.category or filters.status or filters.tag %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('subjects.index', slug=subject.slug) }}{% if board %}?board={{ board.slug }}{% endif %}">清除</a>
+    {% endif %}
+  </form>
+
+  {% if materials %}
+  <div class="mat-grid">
+    {% for m in materials %}{{ material_card(m) }}{% endfor %}
+  </div>
+  {% else %}
+    {{ empty_state('这里还没有资料', '把这一板块的讲义、真题、视频放进来，后面复习会轻松很多。', None, None, 'folder') }}
+    <div class="empty-cta"><button class="btn btn-primary" data-open-upload>{{ icon('upload', 17) }} 上传资料</button></div>
+  {% endif %}
+</section>
+{% endblock %}

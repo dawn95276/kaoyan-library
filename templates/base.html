@@ -1,0 +1,256 @@
+{% from '_macros.html' import icon, subject_badge %}
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="{{ settings.theme or 'light' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}考研资料库{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%233d5bd8'/><text x='32' y='45' font-size='38' font-family='Microsoft YaHei,sans-serif' fill='white' text-anchor='middle'>研</text></svg>">
+  <script>
+    // 主题在首屏渲染前应用，避免闪烁
+    try {
+      var saved = localStorage.getItem('kaoyan-theme');
+      if (saved) document.documentElement.setAttribute('data-theme', saved);
+    } catch (e) {}
+  </script>
+</head>
+<body data-slug="{{ (request.view_args or {}).get('slug', '') or request.args.get('subject', '') }}" data-today="{{ today_iso }}">
+{% set current_page = page|default('') %}
+
+<div class="app">
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{ url_for('dashboard.index') }}">
+      <span class="brand-mark">研</span>
+      <span class="brand-text">
+        <b>考研资料库</b>
+        <small>本地备考中枢</small>
+      </span>
+    </a>
+
+    <nav class="nav">
+      <p class="nav-label">工作台</p>
+      <a class="nav-item {{ 'is-active' if current_page == 'dashboard' }}" href="{{ url_for('dashboard.index') }}">
+        {{ icon('grid') }}<span>总览</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'materials' }}" href="{{ url_for('materials.index') }}">
+        {{ icon('book') }}<span>资料库</span>
+        <span class="nav-count">{{ nav_total_materials }}</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'search' }}" href="{{ url_for('search.index') }}">
+        {{ icon('search') }}<span>全文检索</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'knowledge' }}" href="{{ url_for('knowledge.index') }}">
+        {{ icon('sparkle') }}<span>知识点</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'chapters' }}" href="{{ url_for('chapters.index') }}">
+        {{ icon('layers') }}<span>章节体系</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'schemes' }}" href="{{ url_for('schemes.index') }}">
+        {{ icon('target') }}<span>考试方案</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'notes' }}" href="{{ url_for('notes.index') }}">
+        {{ icon('pen') }}<span>学习笔记</span>
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'review' }}" href="{{ url_for('review.index') }}">
+        {{ icon('repeat') }}<span>错题复习</span>
+        {% if review_due %}<span class="nav-badge">{{ review_due }}</span>{% endif %}
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'tasks' }}" href="{{ url_for('tasks.index') }}">
+        {{ icon('check-square') }}<span>待办任务</span>
+        {% if pending_tasks %}<span class="nav-badge">{{ pending_tasks }}</span>{% endif %}
+      </a>
+      <a class="nav-item {{ 'is-active' if current_page == 'stats' }}" href="{{ url_for('stats.index') }}">
+        {{ icon('chart') }}<span>学习统计</span>
+      </a>
+    </nav>
+
+    <nav class="nav nav-subjects">
+      <p class="nav-label">科目板块</p>
+      {% for s in nav_subjects %}
+        <a class="nav-item subject-link {{ 'is-active' if subject is defined and subject and subject.id == s.id }}"
+           href="{{ url_for('subjects.index', slug=s.slug) }}">
+          {{ subject_badge(s, 'sm') }}<span>{{ s.short_name }}</span>
+          {% if s.children %}{{ icon('chevron-down', 14, 'nav-chev') }}{% endif %}
+        </a>
+        {% if s.children %}
+        <div class="subnav">
+          {% for c in s.children %}
+          <a class="subnav-item {{ 'is-active' if subject is defined and subject and subject.id == c.id }}"
+             href="{{ url_for('subjects.index', slug=c.slug) }}">{{ c.name }}</a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endfor %}
+    </nav>
+
+    <div class="sidebar-foot">
+      <a class="nav-item {{ 'is-active' if current_page == 'settings' }}" href="{{ url_for('settings.index') }}">
+        {{ icon('gear') }}<span>设置</span>
+      </a>
+      <div class="sidebar-note">
+        <span class="pulse"></span> 数据保存在本机，完全离线
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" id="menuBtn" aria-label="菜单">{{ icon('menu') }}</button>
+      <form class="search-box" action="{{ url_for('search.index') }}" method="get" role="search">
+        {{ icon('search', 17) }}
+        <input type="search" name="q" value="{{ request.args.get('q', '') if request.endpoint in ['materials.index', 'subjects.index', 'search.index', 'notes.index', 'knowledge.index'] else '' }}"
+               placeholder="搜索资料、知识点、笔记…" autocomplete="off">
+        <kbd>Enter</kbd>
+      </form>
+      <div class="topbar-actions">
+        {% if active_session %}
+        <form class="study-strip" id="studyStrip" method="post"
+              action="{{ url_for('study.timer_stop') }}" data-start="{{ active_session.started_at }}">
+          <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+          <span class="strip-dot"></span>
+          <span class="strip-label">学习中</span>
+          <b class="strip-clock" id="stripClock">00:00:00</b>
+          {% if active_session.subject_name %}<span class="strip-subject">{{ active_session.subject_name }}</span>{% endif %}
+          <button class="strip-end" type="submit">结束</button>
+        </form>
+        {% elif pending_session %}
+        <a class="study-strip is-pending" href="{{ url_for('study.timer_settle') }}">
+          <span class="strip-dot"></span>
+          <span class="strip-label">待结算</span>
+          <span class="strip-subject">{{ pending_session.minutes }} 分钟</span>
+          <span class="strip-end">去结算</span>
+        </a>
+        {% endif %}
+        <button class="icon-btn" id="themeToggle" title="切换深浅色" aria-label="切换主题">
+          <span class="theme-light">{{ icon('moon') }}</span>
+          <span class="theme-dark">{{ icon('sun') }}</span>
+        </button>
+        <button class="btn btn-primary" data-open-upload>
+          {{ icon('upload', 17) }}<span>上传资料</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+      <footer class="page-foot">
+        <span>考研资料库 · 本地版</span>
+        <span>资料存于 data/uploads，删除前请先备份</span>
+      </footer>
+    </main>
+  </div>
+</div>
+
+{# ------------------------------------------------------------------ 上传抽屉 #}
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="uploadDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h2>上传资料</h2>
+      <p>文件保存在本地 data/uploads，不会联网</p>
+    </div>
+    <button class="icon-btn" data-close-drawer aria-label="关闭">{{ icon('x') }}</button>
+  </div>
+
+  <form class="drawer-body" action="{{ url_for('materials.upload') }}" method="post" enctype="multipart/form-data" id="uploadForm">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+
+    <div class="field">
+      <label>归属板块 <em>*</em></label>
+      <select name="subject_id" id="uploadSubject" required>
+        <option value="">选择科目 / 408 子板块</option>
+        {% for s in nav_subjects %}
+          {% if not s.children %}
+          <option value="{{ s.id }}" data-slug="{{ s.slug }}">{{ s.name }}</option>
+          {% else %}
+          <optgroup label="{{ s.name }}">
+            <option value="{{ s.id }}" data-slug="{{ s.slug }}">{{ s.short_name }} · 全部</option>
+            {% for c in s.children %}
+            <option value="{{ c.id }}" data-slug="{{ c.slug }}">{{ c.name }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label>资料类型</label>
+      <div class="pill-group">
+        {% for cat in categories %}
+        <label class="pill">
+          <input type="radio" name="category" value="{{ cat }}" {{ 'checked' if loop.first }}>
+          <span>{{ cat }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <label class="dropzone" id="dropzone">
+      <input type="file" name="files" id="fileInput" multiple>
+      <span class="dropzone-icon">{{ icon('upload', 24) }}</span>
+      <strong>拖拽文件到这里，或点击选择</strong>
+      <small>支持 PDF / 视频 / 音频 / 图片 / Office / 压缩包，多选可批量上传</small>
+      <span class="file-picked" id="filePicked"></span>
+    </label>
+
+    <div class="field">
+      <label>标题 <span class="optional">（单文件时可自定义，留空取文件名）</span></label>
+      <input type="text" name="title" placeholder="例如：2024 王道数据结构强化班笔记">
+    </div>
+
+    <div class="field">
+      <label>标签 <span class="optional">（用逗号分隔）</span></label>
+      <input type="text" name="tags" list="tagOptions" placeholder="真题, 线性表, 待二刷">
+      <datalist id="tagOptions">
+        <option value="真题"><option value="讲义"><option value="错题"><option value="待二刷">
+        <option value="重点"><option value="速记"><option value="基础"><option value="强化">
+      </datalist>
+    </div>
+
+    <div class="field">
+      <label>说明</label>
+      <textarea name="description" rows="2" placeholder="这份资料讲什么、怎么用"></textarea>
+    </div>
+
+    <div class="field">
+      <label>或者直接粘贴文字内容 <span class="optional">（不选文件时，保存为文本资料）</span></label>
+      <textarea name="content_text" rows="4" placeholder="支持 Markdown：粘贴知识点、笔记、题目摘录…"></textarea>
+    </div>
+
+    <div class="drawer-actions">
+      <button type="button" class="btn btn-ghost" data-close-drawer>取消</button>
+      <button type="submit" class="btn btn-primary">{{ icon('upload', 17) }} 保存资料</button>
+    </div>
+  </form>
+</aside>
+
+{# ---------------------------------------------------------------- 学习计时器 #}
+{% if not active_session and not pending_session %}
+<form class="study-start-dock" method="post" action="{{ url_for('study.timer_start') }}">
+  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+  <button class="study-start-btn" type="submit">
+    {{ icon('play', 15) }}<span>开始学习</span>
+  </button>
+</form>
+{% endif %}
+
+{# ---------------------------------------------------------------------- 提示 #}
+<div class="toast-stack" id="toastStack">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="toast toast-{{ category }}" data-toast>
+      <span class="toast-dot"></span>
+      <p>{{ message }}</p>
+      <button type="button" data-toast-close aria-label="关闭">{{ icon('x', 14) }}</button>
+    </div>
+    {% endfor %}
+  {% endwith %}
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

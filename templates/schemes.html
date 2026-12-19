@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, subject_badge %}
+{% block title %}考试方案 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">EXAM SCHEME</p>
+    <h1>考试方案</h1>
+    <p class="page-sub">
+      当前方案：<b>{{ current_info.name }}</b>。切换方案只隐藏没有内容的空科目，
+      已有资料、笔记、任务与知识点都会保留在原科目下。
+    </p>
+  </div>
+</section>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>{{ icon('target', 17) }} 预置方案</h2>
+    <span class="panel-tip">选择后点击「应用方案」</span>
+  </header>
+  <div class="scheme-grid">
+    {% for p in presets %}
+    <form class="scheme-card {{ 'is-current' if p.key == current }}"
+          method="post" action="{{ url_for('schemes.apply') }}">
+      <input type="hidden" name="scheme" value="{{ p.key }}">
+      <div class="scheme-card-head">
+        <b>{{ p.name }}</b>
+        {% if p.key == current %}<span class="status-pill done">当前</span>{% endif %}
+      </div>
+      <p class="scheme-short">{{ p.short }}</p>
+      <p class="scheme-desc">{{ p.desc }}</p>
+      {% if p.key == current %}
+      <button class="btn btn-ghost btn-sm" type="submit" disabled>已启用</button>
+      {% else %}
+      <button class="btn btn-primary btn-sm" type="submit">应用方案</button>
+      {% endif %}
+    </form>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>{{ icon('layers', 17) }} 科目与子板块</h2>
+    <span class="panel-tip">{{ subjects|length }} 个顶级科目</span>
+  </header>
+
+  <div class="subj-manage">
+    {% for s in subjects %}
+    <article class="manage-block {{ 'is-off' if not s.is_active }}">
+      <div class="manage-head">
+        {{ subject_badge(s, 'md') }}
+        <div class="manage-title">
+          <b>{{ s.name }}
+            {% if not s.is_active %}<span class="muted-note">已隐藏 · 切回对应方案会恢复</span>{% endif %}
+          </b>
+          <span>
+            {{ s.short_name }} ·
+            {{ s.counts.materials }} 份资料 ·
+            {{ s.counts.notes }} 条笔记 ·
+            {{ s.counts.knowledge }} 个知识点
+            {% if s.counts.children %} · {{ s.counts.children }} 个子板块{% endif %}
+          </span>
+        </div>
+        <div class="manage-actions">
+          <form class="inline-form" method="post"
+                action="{{ url_for('schemes.edit', subject_id=s.id) }}">
+            <input type="text" name="name" value="{{ s.name }}" maxlength="20" aria-label="科目名称">
+            <input type="text" name="short_name" value="{{ s.short_name }}" maxlength="8" aria-label="科目简称">
+            <button class="btn btn-ghost btn-sm" type="submit">保存</button>
+          </form>
+          <form method="post" action="{{ url_for('schemes.delete', subject_id=s.id) }}"
+                onsubmit="return confirm('确定删除这个科目？删除后无法恢复。');">
+            <button class="btn btn-ghost btn-sm btn-danger-text" type="submit"
+                    {{ 'disabled' if s.has_data or s.children }}
+                    title="{{ '该科目下已有内容或子板块，不能删除' if s.has_data or s.children else '删除空科目' }}">
+              删除
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {% if s.children %}
+      <div class="manage-children">
+        {% for c in s.children %}
+        <div class="manage-child">
+          {{ subject_badge(c, 'sm') }}
+          <div class="manage-title">
+            <b>{{ c.name }}</b>
+            <span>{{ c.counts.materials }} 份资料 · {{ c.counts.knowledge }} 个知识点</span>
+          </div>
+          <form class="inline-form" method="post"
+                action="{{ url_for('schemes.edit', subject_id=c.id) }}">
+            <input type="text" name="name" value="{{ c.name }}" maxlength="20" aria-label="子板块名称">
+            <input type="text" name="short_name" value="{{ c.short_name }}" maxlength="8" aria-label="子板块简称">
+            <button class="btn btn-ghost btn-sm" type="submit">保存</button>
+          </form>
+          <form method="post" action="{{ url_for('schemes.delete', subject_id=c.id) }}"
+                onsubmit="return confirm('确定删除这个子板块？删除后无法恢复。');">
+            <button class="btn btn-ghost btn-sm btn-danger-text" type="submit"
+                    {{ 'disabled' if c.has_data }}
+                    title="{{ '该子板块下已有内容，不能删除' if c.has_data else '删除空子板块' }}">
+              删除
+            </button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <form class="manage-add-child" method="post" action="{{ url_for('schemes.add') }}">
+        <input type="hidden" name="parent_id" value="{{ s.id }}">
+        <input type="text" name="name" placeholder="新增子板块名称" maxlength="20" required>
+        <input type="text" name="short_name" placeholder="简称（可选）" maxlength="8">
+        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('plus', 14) }} 添加子板块</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <header class="panel-head"><h2>新增科目</h2></header>
+  <form class="scheme-add-form" method="post" action="{{ url_for('schemes.add') }}">
+    <input type="text" name="name" placeholder="科目名称，如：专业课二" maxlength="20" required>
+    <input type="text" name="short_name" placeholder="简称（可选）" maxlength="8">
+    <button class="btn btn-primary btn-sm" type="submit">{{ icon('plus', 15) }} 添加科目</button>
+  </form>
+  <p class="muted-note" style="margin-top:10px">
+    新增科目后，可到「章节体系」为它维护章节与小节；新增子板块适合自命题专业课拆分方向。
+    删除只允许空科目，已有资料的科目会被拦截，避免误删。
+  </p>
+</section>
+{% endblock %}

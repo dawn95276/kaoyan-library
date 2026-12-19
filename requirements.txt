@@ -1,0 +1,7 @@
+Flask>=3.0
+
+# 离线 OCR（可选）。未安装时也可在设置里使用视觉大模型
+rapidocr_onnxruntime>=1.4
+
+# PDF 拆页导入：逐页渲染成图片再识别
+pypdfium2>=4.0

@@ -1,0 +1,211 @@
+# -*- coding: utf-8 -*-
+"""轻量数据库迁移：启动时自动补齐新字段 / 新表，并在改动前备份数据库。
+
+幂等性：字段用 PRAGMA 判断、表与索引都用 IF NOT EXISTS，重复启动不会重复改动，
+也不会触碰已有的资料、笔记、知识点与设置。
+
+回滚方式：停止服务后，把 data/backups 下的备份文件复制回 data/kaoyan.db。
+"""
+
+import hashlib
+import os
+import shutil
+import sqlite3
+from datetime import datetime
+
+from .config import DATA_DIR, DB_PATH
+
+BACKUP_DIR = os.path.join(DATA_DIR, "backups")
+SCHEMA_VERSION = "5"
+
+# 旧版本曾内置过真实姓名 / 院校。升级时要把这两项换回中性占位，
+# 这里只保存旧值的 SHA-256，源码与仓库里不再出现真实个人信息。
+LEGACY_USER_NAME_SHA256 = "bc0f4b76079e1f3e3b948c34b6c62f81900a66f2c88b47665475b86e23c174dc"
+LEGACY_SCHOOL_SHA256 = "342eaffe0a2d14301cea6b4e8ee638dadb4a0ebd58a105589f6556e2c9650124"
+
+
+def _is_legacy_value(value, expected_sha256):
+    """判断设置项是否等于旧版本内置的固定值（按摘要比对，不还原明文）。"""
+    if not value:
+        return False
+    return hashlib.sha256(value.encode("utf-8")).hexdigest() == expected_sha256
+
+# 老版本数据库缺失的字段：(表, 字段, 类型定义)
+NEW_COLUMNS = [
+    ("subjects", "is_active", "INTEGER DEFAULT 1"),
+    ("study_sessions", "log_id", "INTEGER"),
+    ("knowledge_points", "material_id", "INTEGER"),
+    ("import_drafts", "material_id", "INTEGER"),
+    ("import_drafts", "source_type", "TEXT DEFAULT 'image'"),
+    ("import_drafts", "batch_token", "TEXT"),
+    ("import_drafts", "page_no", "INTEGER"),
+    ("import_drafts", "page_total", "INTEGER"),
+    ("import_drafts", "source_name", "TEXT"),
+]
+
+# 新版本新增的表：全部使用 IF NOT EXISTS，重复执行不会破坏已有数据
+NEW_TABLES = {
+    "review_cards": """
+        CREATE TABLE IF NOT EXISTS review_cards (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id       INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+            chapter_id       INTEGER REFERENCES chapters(id) ON DELETE SET NULL,
+            material_id      INTEGER REFERENCES materials(id) ON DELETE SET NULL,
+            knowledge_id     INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+            question         TEXT    NOT NULL,
+            answer           TEXT,
+            reason           TEXT,
+            source           TEXT,
+            stage            INTEGER DEFAULT 0,      -- 艾宾浩斯阶段：0–5
+            interval_days    INTEGER DEFAULT 1,      -- 当前间隔（1/2/4/7/15/30）
+            due_date         TEXT,                   -- 下次复习日期
+            review_count     INTEGER DEFAULT 0,
+            last_reviewed_at TEXT,
+            is_archived      INTEGER DEFAULT 0,
+            created_at       TEXT,
+            updated_at       TEXT
+        )
+    """,
+    "review_logs": """
+        CREATE TABLE IF NOT EXISTS review_logs (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            card_id       INTEGER NOT NULL REFERENCES review_cards(id) ON DELETE CASCADE,
+            result        TEXT NOT NULL,             -- known 会 / fuzzy 模糊 / unknown 不会
+            interval_days INTEGER DEFAULT 1,
+            due_date      TEXT,
+            spent_seconds INTEGER DEFAULT 0,
+            reviewed_at   TEXT
+        )
+    """,
+    "search_index": """
+        CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
+            kind       UNINDEXED,
+            ref_id     UNINDEXED,
+            subject_id UNINDEXED,
+            chapter_id UNINDEXED,
+            title,
+            body,
+            tags,
+            tokenize = 'trigram'
+        )
+    """,
+}
+
+# 新增索引：(索引名, DDL)
+NEW_INDEXES = [
+    ("idx_review_due", "CREATE INDEX IF NOT EXISTS idx_review_due "
+                       "ON review_cards(is_archived, due_date)"),
+    ("idx_review_subject", "CREATE INDEX IF NOT EXISTS idx_review_subject "
+                           "ON review_cards(subject_id)"),
+    ("idx_review_logs_card", "CREATE INDEX IF NOT EXISTS idx_review_logs_card "
+                             "ON review_logs(card_id)"),
+    ("idx_review_logs_date", "CREATE INDEX IF NOT EXISTS idx_review_logs_date "
+                             "ON review_logs(reviewed_at)"),
+]
+
+
+def _columns(conn, table):
+    return {row[1] for row in conn.execute("PRAGMA table_info(%s)" % table)}
+
+
+def _table_exists(conn, name):
+    row = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                       (name,)).fetchone()
+    return row is not None
+
+
+def _index_exists(conn, name):
+    row = conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?",
+                       (name,)).fetchone()
+    return row is not None
+
+
+def backup_database(reason="migration"):
+    """改动前复制一份数据库，最多保留 8 份。"""
+    if not os.path.exists(DB_PATH):
+        return None
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    target = os.path.join(BACKUP_DIR, "kaoyan_%s_%s.db" % (stamp, reason))
+    shutil.copyfile(DB_PATH, target)
+    backups = sorted(
+        [name for name in os.listdir(BACKUP_DIR) if name.endswith(".db")],
+        reverse=True,
+    )
+    for old in backups[8:]:
+        try:
+            os.remove(os.path.join(BACKUP_DIR, old))
+        except OSError:
+            pass
+    return target
+
+
+def list_backups():
+    if not os.path.exists(BACKUP_DIR):
+        return []
+    items = []
+    for name in sorted(os.listdir(BACKUP_DIR), reverse=True):
+        path = os.path.join(BACKUP_DIR, name)
+        if not name.endswith(".db") or not os.path.isfile(path):
+            continue
+        items.append({
+            "name": name,
+            "size": os.path.getsize(path),
+            "mtime": datetime.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M"),
+        })
+    return items
+
+
+def run_migrations():
+    """返回本次执行的变更说明列表；无变化时返回空列表且不做备份。"""
+    if not os.path.exists(DB_PATH):
+        return []
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+
+    pending = []
+    for table, column, ddl in NEW_COLUMNS:
+        if column not in _columns(conn, table):
+            pending.append("%s.%s" % (table, column))
+    pending_tables = [name for name in NEW_TABLES if not _table_exists(conn, name)]
+    pending_indexes = [name for name, _ddl in NEW_INDEXES if not _index_exists(conn, name)]
+
+    settings = {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM settings")}
+    date_needs_update = settings.get("exam_date") == "2027-12-25"
+    school_missing = "school" not in settings
+    scheme_missing = "scheme" not in settings
+    # 旧版本内置过真实姓名 / 院校，统一替换为中性占位
+    name_needs_reset = _is_legacy_value(settings.get("user_name"), LEGACY_USER_NAME_SHA256)
+    school_needs_reset = _is_legacy_value(settings.get("school"), LEGACY_SCHOOL_SHA256)
+
+    if (not pending and not pending_tables and not pending_indexes
+            and not date_needs_update and not school_missing
+            and not scheme_missing and not name_needs_reset and not school_needs_reset):
+        conn.close()
+        return []
+
+    backup_database()
+
+    for table, column, ddl in NEW_COLUMNS:
+        if column not in _columns(conn, table):
+            conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, ddl))
+
+    for name in pending_tables:
+        conn.execute(NEW_TABLES[name])
+    for _name, ddl in NEW_INDEXES:
+        conn.execute(ddl)
+
+    if date_needs_update:
+        conn.execute("UPDATE settings SET value = '2027-12-19' WHERE key = 'exam_date'")
+    if name_needs_reset:
+        conn.execute("UPDATE settings SET value = '同学' WHERE key = 'user_name'")
+    if school_needs_reset:
+        conn.execute("UPDATE settings SET value = '目标院校' WHERE key = 'school'")
+    if school_missing:
+        conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('school', '目标院校')")
+    if scheme_missing:
+        conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('scheme', '11408')")
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
+    conn.commit()
+    conn.close()
+    return pending + pending_tables + pending_indexes or ["settings"]

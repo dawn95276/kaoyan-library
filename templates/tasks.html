@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}待办任务 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">TASKS</p>
+    <h1>待办任务</h1>
+    <p class="page-sub">今天的任务写下来，才不会在资料堆里迷路。</p>
+  </div>
+  <div class="page-head-actions">
+    <div class="task-counter"><b>{{ open_count }}</b><span>进行中</span></div>
+    <div class="task-counter done"><b>{{ done_count }}</b><span>已完成</span></div>
+  </div>
+</section>
+
+<section class="panel">
+  <form class="task-add" action="{{ url_for('tasks.add') }}" method="post">
+    <input type="text" name="title" placeholder="要做什么？例如：数据结构第三章 课后题 1-10" required>
+    <select name="subject_id">
+      <option value="">板块</option>
+      {% for s in nav_subjects %}
+        <option value="{{ s.id }}">{{ s.short_name }}</option>
+        {% for c in s.children %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      {% endfor %}
+    </select>
+    <input type="date" name="due_date" title="截止日期">
+    <select name="priority">
+      <option value="1">普通</option>
+      <option value="2">重要</option>
+      <option value="3">紧急</option>
+    </select>
+    <button class="btn btn-primary" type="submit">{{ icon('plus', 16) }} 添加任务</button>
+  </form>
+
+  <div class="tab-row">
+    <a class="tab {{ 'is-active' if scope == 'open' }}" href="{{ url_for('tasks.index', scope='open') }}">进行中 <span>{{ open_count }}</span></a>
+    <a class="tab {{ 'is-active' if scope == 'done' }}" href="{{ url_for('tasks.index', scope='done') }}">已完成 <span>{{ done_count }}</span></a>
+    <a class="tab {{ 'is-active' if scope == 'all' }}" href="{{ url_for('tasks.index', scope='all') }}">全部</a>
+  </div>
+
+  {% if tasks %}
+  <ul class="task-list big">
+    {% for t in tasks %}
+    <li class="task-row {{ 'is-done' if t.is_done }} {{ 'is-overdue' if t.overdue }}">
+      <form action="{{ url_for('tasks.toggle', task_id=t.id) }}" method="post">
+        <button class="check-btn {{ 'checked' if t.is_done }}" type="submit" title="切换完成状态">{{ icon('check', 13) }}</button>
+      </form>
+      <div class="task-main">
+        <b class="prio-{{ t.priority }}">{{ t.title }}</b>
+        <span>
+          {% if t.subject_name %}{{ t.subject_name }}{% endif %}
+          {% if t.due_label %} · 截止 {{ t.due_label }}{% endif %}
+          {% if t.note %} · {{ t.note }}{% endif %}
+        </span>
+      </div>
+      {% if t.priority == 3 %}<span class="prio-tag urgent">紧急</span>
+      {% elif t.priority == 2 %}<span class="prio-tag important">重要</span>{% endif %}
+      {% if t.overdue %}<span class="prio-tag overdue">已逾期</span>{% endif %}
+      <form action="{{ url_for('tasks.delete', task_id=t.id) }}" method="post">
+        <button class="icon-btn tiny" type="submit" title="删除任务">{{ icon('trash', 14) }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    {{ empty_state('没有任务', '给自己安排一件具体的小事，比如「看完 408 第一章 1.1」。', None, None, 'check-square') }}
+  {% endif %}
+</section>
+{% endblock %}

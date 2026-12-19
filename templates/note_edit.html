@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}{{ '新建笔记' if is_new else '编辑笔记' }} · 考研资料库{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('notes.index') }}">学习笔记</a>
+  {{ icon('chevron-right', 13) }}
+  <span>{{ '新建' if is_new else '编辑' }}</span>
+</nav>
+
+<section class="page-head">
+  <div>
+    <h1>{{ '写一篇新笔记' if is_new else '编辑笔记' }}</h1>
+    <p class="page-sub">支持 Markdown：# 标题、**加粗**、- 列表、`代码`、&gt; 引用。</p>
+  </div>
+  {% if material %}
+  <span class="query-chip">关联资料：{{ material.title }}</span>
+  {% endif %}
+</section>
+
+<form class="panel note-form" action="{{ url_for('notes.save') }}" method="post">
+  {% if not is_new %}<input type="hidden" name="id" value="{{ note.id }}">{% endif %}
+  {% if note.material_id %}<input type="hidden" name="material_id" value="{{ note.material_id }}">{% endif %}
+
+  <div class="note-form-top">
+    <label class="grow">标题
+      <input type="text" name="title" value="{{ note.title }}" placeholder="例如：二叉树遍历的三种写法对比" autofocus>
+    </label>
+    <label>所属板块
+      <select name="subject_id">
+        <option value="">不分类</option>
+        {% for s in nav_subjects %}
+          {% if s.children %}
+            <optgroup label="{{ s.name }}">
+              <option value="{{ s.id }}" {{ 'selected' if note.subject_id == s.id }}>{{ s.short_name }} · 全部</option>
+              {% for c in s.children %}
+              <option value="{{ c.id }}" {{ 'selected' if note.subject_id == c.id }}>{{ c.name }}</option>
+              {% endfor %}
+            </optgroup>
+          {% else %}
+          <option value="{{ s.id }}" {{ 'selected' if note.subject_id == s.id }}>{{ s.name }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+
+  <label class="grow note-body-label">正文
+    <textarea name="content" rows="22" class="note-textarea" placeholder="# 标题&#10;&#10;写下你的理解、易错点、推导过程…">{{ note.content or '' }}</textarea>
+  </label>
+
+  <div class="note-form-actions">
+    <a class="btn btn-ghost" href="{{ url_for('notes.index') }}">取消</a>
+    <button class="btn btn-primary" type="submit">{{ icon('check', 17) }} 保存笔记</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}全文检索 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">SEARCH</p>
+    <h1>全文检索</h1>
+    <p class="page-sub">资料、知识点、笔记一起搜，中文按 3 字 trigram 建索引，能命中词中间的内容。</p>
+  </div>
+  <div class="page-head-actions">
+    <form method="post" action="{{ url_for('search.rebuild') }}">
+      <input type="hidden" name="q" value="{{ keyword }}">
+      <button class="btn btn-ghost" type="submit">{{ icon('repeat', 16) }} 重建索引</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <form class="search-form" method="get" action="{{ url_for('search.index') }}">
+    <div class="filter-search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" value="{{ keyword }}" placeholder="输入关键词，例如：数据结构、等价无穷小、边际效用…" autofocus>
+    </div>
+    <select name="subject" data-autosubmit>
+      <option value="">全部科目</option>
+      {% for s in subjects %}
+        {% if s.children %}
+          <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}</option>
+          {% for c in s.children %}
+          <option value="{{ c.slug }}" {{ 'selected' if filters.subject == c.slug }}>　{{ c.name }}</option>
+          {% endfor %}
+        {% else %}
+        <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    <select name="chapter" data-autosubmit>
+      <option value="">全部章节</option>
+      {% for c in chapters %}
+      <option value="{{ c.id }}" {{ 'selected' if filters.chapter == c.id }}>{{ c.subject_name }} · {{ c.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="hidden" name="kind" value="{{ filters.kind }}">
+    <button class="btn btn-primary btn-sm" type="submit">{{ icon('search', 15) }} 搜索</button>
+  </form>
+
+  <div class="kind-tabs">
+    {% for key, label in kind_tabs %}
+    <a class="kind-tab {{ 'is-active' if filters.kind == key }}"
+       href="{{ url_for('search.index', q=keyword, kind=key, subject=filters.subject, chapter=filters.chapter or '') }}">
+      {{ label }}
+      {% if key and kind_counts.get(key) %}<b>{{ kind_counts.get(key) }}</b>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+
+  <div class="result-meta">
+    {% if keyword %}
+    <span>关键词 <b>{{ keyword }}</b> · 命中 <b>{{ results|length }}</b> 条</span>
+    {% if filters.chapter %}<span class="query-chip">章节筛选</span>{% endif %}
+    {% if filters.subject %}<span class="query-chip">{{ filters.subject }}</span>{% endif %}
+    {% else %}
+    <span>已索引 <b>{{ stats.total }}</b> 条记录（资料 {{ stats.by_kind.get('material', 0) }} · 知识点 {{ stats.by_kind.get('knowledge', 0) }} · 笔记 {{ stats.by_kind.get('note', 0) }}）</span>
+    {% endif %}
+  </div>
+
+  {% if not keyword %}
+    {{ empty_state('输入关键词开始检索', '标题、标签、正文与粘贴的文字都进了索引；改完资料后索引会自动同步。', None, None, 'search') }}
+  {% elif results %}
+  <div class="search-results">
+    {% for r in results %}
+    {% if r.kind == 'material' %}{% set href = url_for('materials.detail', mid=r.ref_id) %}
+    {% elif r.kind == 'knowledge' %}{% set href = url_for('knowledge.detail', point_id=r.ref_id) %}
+    {% else %}{% set href = url_for('notes.detail', note_id=r.ref_id) %}{% endif %}
+    <a class="search-result kind-{{ r.kind }}" href="{{ href }}">
+      <div class="search-result-top">
+        <span class="kind-chip kind-chip-{{ r.kind }}">{{ r.kind_label }}</span>
+        {% if r.subject %}
+        <span class="mat-subject" style="--c: {{ r.subject.color }}"><i></i>{{ r.subject.name }}</span>
+        {% endif %}
+        {% if r.chapter_name %}
+        <span class="search-path">{{ icon('chevron-right', 11) }}{{ r.chapter_name }}</span>
+        {% endif %}
+      </div>
+      <h3>{{ r.title_html|safe }}</h3>
+      {% if r.snippet_html %}<p>{{ r.snippet_html|safe }}</p>{% endif %}
+      {% if r.tags %}
+      <div class="tag-row">
+        {% for tag in r.tags[:4] %}<span class="tag">{{ tag }}</span>{% endfor %}
+      </div>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+    {{ empty_state('没有匹配的结果', '换个更短的关键词试试（1–2 个字会走子串匹配），或清空科目 / 章节筛选。', url_for('search.index'), '重新搜索', 'search') }}
+  {% endif %}
+</section>
+{% endblock %}

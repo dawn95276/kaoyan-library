@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}{{ code }} · 考研资料库{% endblock %}
+
+{% block content %}
+<div class="error-page">
+  <span class="error-code">{{ code }}</span>
+  <h1>{{ message }}</h1>
+  <div class="error-actions">
+    <a class="btn btn-primary" href="{{ url_for('dashboard.index') }}">{{ icon('grid', 16) }} 回到总览</a>
+    <a class="btn btn-ghost" href="{{ url_for('materials.index') }}">{{ icon('book', 16) }} 去资料库</a>
+  </div>
+</div>
+{% endblock %}

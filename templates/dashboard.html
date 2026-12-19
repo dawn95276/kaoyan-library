@@ -1,0 +1,245 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, subject_badge, material_card, empty_state %}
+{% block title %}总览 · 考研资料库{% endblock %}
+
+{% block content %}
+{% set goal = settings.daily_goal|int or 180 %}
+{% set pct = ((today_minutes / goal * 100)|round|int) if goal else 0 %}
+{% set pct = 100 if pct > 100 else pct %}
+
+<section class="hero">
+  <div class="hero-main">
+    <p class="hero-eyebrow"><span class="live-dot"></span> {{ scheme_short }}</p>
+    <h1>{{ greeting_text }}，{{ settings.user_name }}</h1>
+    <p class="hero-sub">把资料收拢起来，把进度看清楚，把每一分钟都记下来。</p>
+
+    {% if countdown %}
+      {% if countdown.passed %}
+      <div class="hero-countdown idle">
+        <span>{{ countdown.label }}时间已过，去「设置」里更新下一次考试日期。</span>
+      </div>
+      {% else %}
+      <div class="hero-countdown">
+        <div class="cd-num">{{ countdown.days }}</div>
+        <div class="cd-text">
+          <b>天</b>
+          <span>距离 {{ countdown.target.strftime('%Y年%m月%d日') }} {{ countdown.label }}</span>
+        </div>
+      </div>
+      {% endif %}
+    {% endif %}
+
+    <div class="hero-actions">
+      <button class="btn btn-light" data-open-upload>{{ icon('upload', 17) }} 上传资料</button>
+      <a class="btn btn-ghost-light" href="{{ url_for('notes.new') }}">{{ icon('pen', 16) }} 写笔记</a>
+      <a class="btn btn-ghost-light" href="#today-log">{{ icon('clock', 16) }} 记录学习</a>
+    </div>
+  </div>
+
+  <div class="hero-side">
+    <div class="goal-ring" style="--p: {{ pct }}%">
+      <div class="ring-inner">
+        <b>{{ today_minutes }}</b>
+        <span>/ {{ goal }} 分钟</span>
+      </div>
+    </div>
+    <p class="ring-label">今日专注</p>
+    <div class="hero-chip">{{ icon('flame', 15) }} 连续 {{ streak }} 天</div>
+  </div>
+</section>
+
+<div class="stat-strip">
+  <article class="stat">
+    <span class="stat-ico">{{ icon('book', 18) }}</span>
+    <div><b>{{ total_materials }}</b><span>资料总数</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('check', 18) }}</span>
+    <div><b>{{ done_materials }}</b><span>已学完</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('clock', 18) }}</span>
+    <div><b>{{ week_minutes|minutes }}</b><span>本周专注</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('flame', 18) }}</span>
+    <div><b>{{ streak }} 天</b><span>连续打卡</span></div>
+  </article>
+</div>
+
+<div class="section-head">
+  <h2>科目板块</h2>
+  <a class="link-more" href="{{ url_for('materials.index') }}">全部资料 {{ icon('chevron-right', 14) }}</a>
+</div>
+
+<div class="subject-grid">
+  {% for s in tree %}
+  <article class="subject-card" style="--c: {{ s.color }}">
+    <a class="subject-head" href="{{ url_for('subjects.index', slug=s.slug) }}">
+      {{ subject_badge(s, 'lg') }}
+      <div class="subject-title">
+        <h3>{{ s.name }}</h3>
+        <p>{{ s.exam_info }}</p>
+      </div>
+      {{ icon('chevron-right', 18, 'subject-arrow') }}
+    </a>
+
+    {% if s.children %}
+    <div class="board-grid">
+      {% for c in s.children %}
+      <a class="board" href="{{ url_for('subjects.index', slug=s.slug) }}?board={{ c.slug }}">
+        <b>{{ c.name }}</b>
+        <span>{{ c.stat.total }} 份 · {{ c.stat.percent }}%</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="subject-foot">
+      <div class="track"><i style="width: {{ s.stat.percent }}%"></i></div>
+      <div class="subject-foot-meta">
+        <span>{{ s.stat.total }} 份资料 · {{ s.stat.notes }} 篇笔记</span>
+        <span>{{ s.stat.minutes|minutes }}</span>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<div class="dash-columns">
+  <section class="panel">
+    <header class="panel-head">
+      <h2>最近收进来的资料</h2>
+      <a class="link-more" href="{{ url_for('materials.index') }}">查看全部 {{ icon('chevron-right', 14) }}</a>
+    </header>
+    {% if recent_materials %}
+    <div class="mat-grid compact">
+      {% for m in recent_materials %}{{ material_card(m) }}{% endfor %}
+    </div>
+    {% else %}
+      {{ empty_state('资料库还是空的', '上传第一份讲义、真题或视频，学习档案从今天开始。', None, None, 'inbox') }}
+      <button class="btn btn-primary empty-cta" data-open-upload>{{ icon('upload', 17) }} 上传第一份资料</button>
+    {% endif %}
+  </section>
+
+  <div class="dash-side">
+    <section class="panel">
+      <header class="panel-head">
+        <h2>错题复习</h2>
+        <a class="link-more" href="{{ url_for('review.index') }}">错题本 {{ icon('chevron-right', 14) }}</a>
+      </header>
+      <div class="review-remind">
+        <div class="queue-num {{ 'is-zero' if not review.due }}">{{ review.due }}</div>
+        <p>
+          今天该复习 <b>{{ review.due }}</b> 题
+          <span>今日已复习 {{ review.today_reviewed }} 题 · 在册 {{ review.active }} 题</span>
+        </p>
+      </div>
+      <div class="button-row">
+        {% if review.due %}
+        <a class="btn btn-primary btn-sm" href="{{ url_for('review.session') }}">{{ icon('play', 14) }} 开始复习</a>
+        {% else %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('review.new_card') }}">{{ icon('plus', 14) }} 记一道错题</a>
+        {% endif %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('review.index') }}">{{ icon('repeat', 14) }} 查看错题本</a>
+      </div>
+    </section>
+
+    <section class="panel" id="today-log">
+      <header class="panel-head">
+        <h2>今日学习</h2>
+        <span class="panel-tip">{{ today_minutes|minutes }} / {{ goal }} 分钟</span>
+      </header>
+
+      <div class="goal-track"><i style="width: {{ pct }}%"></i></div>
+
+      {% if logs_today %}
+      <ul class="log-list">
+        {% for log in logs_today %}
+        <li>
+          <span class="log-dot" style="--c: {{ log.subject_color or '#8a93a6' }}"></span>
+          <div class="log-main">
+            <b>{{ log.subject_name or '未分类' }}</b>
+            <span>{{ log.note or '学习记录' }}</span>
+          </div>
+          <span class="log-min">{{ log.minutes }}′</span>
+          <form action="{{ url_for('study.delete', log_id=log.id) }}" method="post">
+            <button class="icon-btn tiny" type="submit" title="删除记录">{{ icon('x', 13) }}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      <form class="quick-log" action="{{ url_for('study.log') }}" method="post">
+        <input type="hidden" name="log_date" value="{{ today_iso }}">
+        <select name="subject_id">
+          <option value="">板块</option>
+          {% for s in nav_subjects %}
+            <option value="{{ s.id }}">{{ s.short_name }}</option>
+            {% for c in s.children %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          {% endfor %}
+        </select>
+        <input type="number" name="minutes" min="1" max="1440" placeholder="分钟" required>
+        <input type="text" name="note" placeholder="学了什么">
+        <button class="btn btn-primary btn-sm" type="submit">{{ icon('plus', 15) }} 记录</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head">
+        <h2>待办任务</h2>
+        <a class="link-more" href="{{ url_for('tasks.index') }}">全部 {{ icon('chevron-right', 14) }}</a>
+      </header>
+      {% if open_tasks %}
+      <ul class="task-list">
+        {% for t in open_tasks %}
+        <li class="task-row">
+          <form action="{{ url_for('tasks.toggle', task_id=t.id) }}" method="post">
+            <button class="check-btn" type="submit" title="标记完成">{{ icon('check', 13) }}</button>
+          </form>
+          <div class="task-main">
+            <b class="{{ 'prio-3' if t.priority == 3 else 'prio-2' if t.priority == 2 }}">{{ t.title }}</b>
+            <span>
+              {% if t.subject_name %}{{ t.subject_name }}{% endif %}
+              {% if t.due_date %} · 截止 {{ t.due_date }}{% endif %}
+            </span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted-note">暂无待办，去「待办任务」加一条今日计划。</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>最近笔记</h2>
+    <div class="head-actions">
+      <a class="link-more" href="{{ url_for('notes.index') }}">全部笔记 {{ icon('chevron-right', 14) }}</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('notes.new') }}">{{ icon('plus', 15) }} 新笔记</a>
+    </div>
+  </header>
+  {% if recent_notes %}
+  <div class="note-grid">
+    {% for n in recent_notes %}
+    <a class="note-card" href="{{ url_for('notes.detail', note_id=n.id) }}">
+      <div class="note-card-top">
+        {% if n.subject_name %}
+        <span class="mat-subject" style="--c: {{ n.subject_color }}"><i></i>{{ n.subject_name }}</span>
+        {% endif %}
+        <span class="mat-meta">{{ n.updated_at|dt }}</span>
+      </div>
+      <h3>{{ n.title }}</h3>
+      <p>{{ (n.content or '')|striptags|truncate(70, True) }}</p>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted-note">还没有笔记。听课时随手记两笔，比囤资料更有用。</p>
+  {% endif %}
+</section>
+{% endblock %}

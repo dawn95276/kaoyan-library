@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}{{ note.title }} · 学习笔记{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('notes.index') }}">学习笔记</a>
+  {{ icon('chevron-right', 13) }}
+  <span>{{ note.title }}</span>
+</nav>
+
+<section class="detail-head">
+  <div class="detail-title">
+    <h1>{{ note.title }}{% if note.is_pinned %} <span class="pin-mark">{{ icon('star', 15) }}</span>{% endif %}</h1>
+    <div class="detail-meta">
+      {% if note.subject_name %}
+      <span class="mat-subject" style="--c: {{ note.subject_color }}"><i></i>{{ note.subject_name }}</span>
+      {% endif %}
+      <span>创建于 {{ note.created_at|dt }}</span>
+      <span>更新于 {{ note.updated_at|dt }}</span>
+    </div>
+  </div>
+  <div class="detail-actions">
+    <form action="{{ url_for('notes.pin', note_id=note.id) }}" method="post">
+      <button class="btn btn-ghost {{ 'is-fav' if note.is_pinned }}" type="submit">{{ icon('star', 16) }} {{ '取消置顶' if note.is_pinned else '置顶' }}</button>
+    </form>
+    <a class="btn btn-primary" href="{{ url_for('notes.edit', note_id=note.id) }}">{{ icon('pen', 16) }} 编辑</a>
+  </div>
+</section>
+
+{% if material %}
+<p class="linked-material">关联资料：<a href="{{ url_for('materials.detail', mid=material.id) }}">{{ material.title }}</a></p>
+{% endif %}
+
+<article class="panel doc-body note-doc">
+  {{ note.content|md }}
+</article>
+
+<div class="detail-foot">
+  <a class="btn btn-ghost" href="{{ url_for('notes.index') }}">{{ icon('arrow-left', 16) }} 返回笔记列表</a>
+  <form action="{{ url_for('notes.delete', note_id=note.id) }}" method="post"
+        onsubmit="return confirm('确定删除这篇笔记吗？');">
+    <button class="danger-link" type="submit">{{ icon('trash', 15) }} 删除笔记</button>
+  </form>
+</div>
+{% endblock %}

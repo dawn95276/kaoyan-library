@@ -1,0 +1,241 @@
+# -*- coding: utf-8 -*-
+"""知识点服务：图片识别结果的抽取、归类建议、草稿与入库。"""
+
+import json
+import re
+
+from ..db import execute, query
+from ..utils import now_str
+from .search import match_ids, remove as remove_index, sync_knowledge
+from .subjects import (children_of, get_subject_by_id, subject_scope,
+                       subject_tree)
+
+# 章节 / 小节缓存
+def chapter_rows():
+    return [dict(row) for row in query(
+        "SELECT * FROM chapters ORDER BY subject_id, parent_id IS NOT NULL, sort_order, id")]
+
+
+def chapter_options():
+    """给前端联动下拉用的扁平数据。"""
+    return [{"id": row["id"], "subject_id": row["subject_id"],
+             "parent_id": row["parent_id"], "name": row["name"]}
+            for row in chapter_rows()]
+
+
+def _score(text, keywords):
+    total = 0
+    for keyword in re.split(r"[,，、\s]+", keywords or ""):
+        keyword = keyword.strip()
+        if len(keyword) >= 2:
+            total += text.count(keyword) * max(2, len(keyword))
+    return total
+
+
+def classify(text, subject_id=None):
+    """按关键词为文本打分，给出 科目 / 章节 / 小节 建议。"""
+    if not text:
+        return {"subject_id": subject_id, "chapter_id": None, "section_id": None, "score": 0}
+
+    candidates = []
+    if subject_id:
+        subject = get_subject_by_id(subject_id)
+        if subject:
+            candidates = [subject["id"]] + [c["id"] for c in children_of(subject["id"])]
+    else:
+        candidates = [s["id"] for s in subject_tree() if s["children"]] + \
+                     [s["id"] for s in subject_tree() if not s["children"]]
+
+    rows = [row for row in chapter_rows() if row["subject_id"] in candidates]
+    chapters = [row for row in rows if not row["parent_id"]]
+
+    best = {"subject_id": subject_id, "chapter_id": None, "section_id": None, "score": 0}
+    for chapter in chapters:
+        chapter_score = _score(text, chapter["keywords"]) + _score(text, chapter["name"])
+        sections = [row for row in rows if row["parent_id"] == chapter["id"]]
+        best_section, best_section_score = None, 0
+        for section in sections:
+            section_score = _score(text, section["keywords"]) + _score(text, section["name"])
+            if section_score > best_section_score:
+                best_section, best_section_score = section, section_score
+        total = chapter_score + best_section_score
+        if total > best["score"]:
+            best = {
+                "subject_id": chapter["subject_id"],
+                "chapter_id": chapter["id"],
+                "section_id": best_section["id"] if best_section else None,
+                "score": total,
+            }
+    return best
+
+
+NUMBER_MARKER = re.compile(
+    r"^(?:\d{1,2}\s*[.、)）]|[（(]\s*\d+\s*[）)]|[一二三四五六七八九十]{1,3}\s*、|[①②③④⑤⑥⑦⑧⑨⑩])"
+)
+NOISE = re.compile(r"^[\s\-—_=·.。]+$")
+
+
+def extract_points(raw_text, subject_id=None):
+    """把 OCR 文本切成若干条知识点，并逐条给出归类建议。"""
+    if not raw_text or not raw_text.strip():
+        return []
+
+    lines = [line.strip() for line in raw_text.replace("\r\n", "\n").split("\n")]
+    chunks, current = [], []
+    for line in lines:
+        if not line or NOISE.match(line):
+            if current:
+                chunks.append(current)
+                current = []
+            continue
+        if NUMBER_MARKER.match(line) and current:
+            chunks.append(current)
+            current = [line]
+            continue
+        current.append(line)
+    if current:
+        chunks.append(current)
+
+    points = []
+    for chunk in chunks:
+        text = "\n".join(chunk).strip()
+        if len(text) < 6:
+            continue
+        first = chunk[0]
+        title = NUMBER_MARKER.sub("", first).strip() or first
+        title = title[:60]
+        content = text
+        suggestion = classify(text, subject_id)
+        points.append({
+            "title": title,
+            "content": content,
+            "subject_id": suggestion["subject_id"],
+            "chapter_id": suggestion["chapter_id"],
+            "section_id": suggestion["section_id"],
+            "score": suggestion["score"],
+        })
+        if len(points) >= 30:
+            break
+    return points
+
+
+def create_draft(image_path, provider, raw_text="", error="", subject_id=None,
+                 material_id=None, source_type="image", batch_token=None,
+                 page_no=None, page_total=None, source_name=None):
+    """保存一次识别草稿（此时还不会写入知识点表）。"""
+    points = extract_points(raw_text, subject_id)
+    draft_id = execute(
+        """INSERT INTO import_drafts (subject_id, material_id, image_path, raw_text, points_json,
+                                      provider, source_type, batch_token, page_no, page_total,
+                                      source_name, status, error, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+        (subject_id, material_id, image_path, raw_text,
+         json.dumps(points, ensure_ascii=False), provider, source_type, batch_token,
+         page_no, page_total, source_name, error, now_str()),
+    )
+    return draft_id
+
+
+def get_draft(draft_id):
+    row = query("SELECT * FROM import_drafts WHERE id = ?", (draft_id,), one=True)
+    return dict(row) if row else None
+
+
+def refresh_draft(draft_id, raw_text, provider=None):
+    """用户修改原始文字后重新抽取。"""
+    draft = get_draft(draft_id)
+    if not draft:
+        return None
+    points = extract_points(raw_text, draft.get("subject_id"))
+    execute("""UPDATE import_drafts SET raw_text = ?, points_json = ?, provider = ?,
+                      error = '', status = 'pending' WHERE id = ?""",
+            (raw_text, json.dumps(points, ensure_ascii=False),
+             provider or draft["provider"], draft_id))
+    return points
+
+
+def draft_points(draft):
+    try:
+        return json.loads(draft.get("points_json") or "[]")
+    except ValueError:
+        return []
+
+
+def confirm_draft(draft_id, points):
+    """把用户在确认页调整后的知识点写入知识库。"""
+    draft = get_draft(draft_id)
+    if not draft:
+        return 0
+    created = 0
+    stamp = now_str()
+    for point in points:
+        title = (point.get("title") or "").strip()
+        subject_id = point.get("subject_id")
+        if not title or not subject_id:
+            continue
+        point_id = execute(
+            """INSERT INTO knowledge_points (subject_id, chapter_id, section_id, material_id,
+                                             title, content, source, image_path, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (subject_id, point.get("chapter_id") or None, point.get("section_id") or None,
+             draft.get("material_id") or None,
+             title, (point.get("content") or "").strip(),
+             "pdf" if draft.get("source_type") == "pdf" else "ocr",
+             draft["image_path"], stamp, stamp),
+        )
+        sync_knowledge(point_id)
+        created += 1
+    if created:
+        execute("UPDATE import_drafts SET status = 'confirmed' WHERE id = ?", (draft_id,))
+    return created
+
+
+def list_points(subject_slug="", keyword="", limit=200):
+    subject_ids = []
+    if subject_slug:
+        _, subject_ids = subject_scope(subject_slug)
+    keyword = (keyword or "").strip()
+
+    ranked_ids = None
+    if keyword:
+        ranked_ids = match_ids("knowledge", keyword, subject_ids or None, limit=1000)
+
+    points = []
+    if ranked_ids != []:
+        sql = """SELECT k.*, s.name AS subject_name, s.color AS subject_color,
+                        c.name AS chapter_name, sec.name AS section_name,
+                        m.title AS material_title
+                 FROM knowledge_points k
+                 JOIN subjects s ON s.id = k.subject_id
+                 LEFT JOIN chapters c ON c.id = k.chapter_id
+                 LEFT JOIN chapters sec ON sec.id = k.section_id
+                 LEFT JOIN materials m ON m.id = k.material_id
+                 WHERE 1 = 1"""
+        args = []
+        if subject_ids:
+            sql += " AND k.subject_id IN (%s)" % ",".join(["?"] * len(subject_ids))
+            args.extend(subject_ids)
+        if ranked_ids is not None:
+            sql += " AND k.id IN (%s)" % ",".join(["?"] * len(ranked_ids))
+            args.extend(ranked_ids)
+        sql += " ORDER BY k.created_at DESC, k.id DESC LIMIT ?"
+        args.append(limit)
+        points = [dict(row) for row in query(sql, args)]
+        if ranked_ids is not None:
+            order = {point_id: index for index, point_id in enumerate(ranked_ids)}
+            points.sort(key=lambda point: order.get(point["id"], len(order)))
+    return points
+
+
+def delete_point(point_id):
+    execute("DELETE FROM knowledge_points WHERE id = ?", (point_id,))
+    remove_index("knowledge", point_id)
+
+
+def knowledge_stats():
+    total = query("SELECT COUNT(*) AS c FROM knowledge_points", one=True)["c"]
+    images = query("SELECT COUNT(DISTINCT image_path) AS c FROM knowledge_points "
+                   "WHERE image_path IS NOT NULL", one=True)["c"]
+    pending = query("SELECT COUNT(*) AS c FROM import_drafts WHERE status = 'pending'",
+                    one=True)["c"]
+    return {"total": total, "images": images, "pending": pending}

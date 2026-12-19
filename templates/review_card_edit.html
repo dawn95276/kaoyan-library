@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, subject_badge %}
+{% block title %}{{ '新增错题' if is_new else '编辑错题' }} · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">MISTAKE</p>
+    <h1>{{ '记一道错题' if is_new else '编辑错题' }}</h1>
+    <p class="page-sub">题干、答案、错因分开写，下次复习时先看题干再对答案。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('review.index') }}">{{ icon('arrow-left', 15) }} 返回错题本</a>
+  </div>
+</section>
+
+<div class="settings-grid">
+  <form class="panel" method="post" action="{{ url_for('review.save_card') }}" id="cardForm">
+    {% if card.id %}<input type="hidden" name="id" value="{{ card.id }}">{% endif %}
+    <header class="panel-head"><h2>{{ '新错题' if is_new else '错题 #' ~ card.id }}</h2></header>
+    <div class="stack-form">
+      <label>题干 <em>*</em>
+        <textarea name="question" rows="4" required
+                  placeholder="抄题干或写清题号，例如：求 lim(x→0) (1-cos x)/x²">{{ card.question }}</textarea>
+      </label>
+      <label>答案 / 解析
+        <textarea name="answer" rows="5" placeholder="正确答案与关键步骤（复习时用来核对）">{{ card.answer }}</textarea>
+      </label>
+      <label>错因
+        <textarea name="reason" rows="3" placeholder="例如：等价无穷小替换用错，忽略了加减法不能直接替换">{{ card.reason }}</textarea>
+      </label>
+
+      <div class="form-divider">归属与来源</div>
+      <label>所属科目
+        <select name="subject_id" id="cardSubject">
+          <option value="">未分类</option>
+          {% for s in subjects %}
+          <option value="{{ s.id }}" {{ 'selected' if card.subject_id == s.id }}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>所属章节
+        <select name="chapter_id" id="cardChapter">
+          <option value="">先选科目</option>
+        </select>
+      </label>
+      <label>关联资料（选填）
+        <select name="material_id">
+          <option value="">不关联</option>
+          {% for m in materials %}
+          <option value="{{ m.id }}" {{ 'selected' if card.material_id == m.id }}>{{ m.subject_name }} · {{ m.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>关联知识点（选填）
+        <select name="knowledge_id">
+          <option value="">不关联</option>
+          {% for k in knowledge %}
+          <option value="{{ k.id }}" {{ 'selected' if card.knowledge_id == k.id }}>{{ k.subject_name }} · {{ k.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>来源
+        <input type="text" name="source" value="{{ card.source }}" placeholder="例如：2023 真题第 12 题 / 张宇强化第 4 讲">
+      </label>
+
+      <button class="btn btn-primary" type="submit">{{ icon('check', 17) }} {{ '加入错题本' if is_new else '保存修改' }}</button>
+    </div>
+  </form>
+
+  <div class="settings-side">
+    <section class="panel">
+      <header class="panel-head"><h2>复习节奏</h2></header>
+      <ul class="help-list">
+        <li>新错题入库后默认「今天」就要复习一次。</li>
+        <li>选「会」→ 进入下一阶段：1 → 2 → 4 → 7 → 15 → 30 天。</li>
+        <li>选「模糊」→ 阶段不变，按当前间隔再来一次。</li>
+        <li>选「不会」→ 回到第一阶段，明天再复习。</li>
+        <li>计时器运行时复习，会在结算摘要里记为「复习了 N 道错题」。</li>
+      </ul>
+    </section>
+
+    {% if logs %}
+    <section class="panel">
+      <header class="panel-head"><h2>复习记录</h2></header>
+      <ul class="log-list">
+        {% for log in logs %}
+        <li>
+          <span class="log-dot" style="--c: {{ '#0f9d70' if log.result == 'known' else '#c2751b' if log.result == 'fuzzy' else '#d64545' }}"></span>
+          <div class="log-main">
+            <b>{{ {'known': '会', 'fuzzy': '模糊', 'unknown': '不会'}.get(log.result, log.result) }}</b>
+            <span>{{ log.reviewed_at }} · 间隔 {{ log.interval_days }} 天</span>
+          </div>
+          <span class="log-min">{{ log.spent_seconds }}″</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+<script id="chapterData" type="application/json">{{ chapter_data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var dataEl = document.getElementById("chapterData");
+    var subject = document.getElementById("cardSubject");
+    var chapter = document.getElementById("cardChapter");
+    if (!dataEl || !subject || !chapter) return;
+
+    var chapters = [];
+    try { chapters = JSON.parse(dataEl.textContent || "[]"); } catch (e) { chapters = []; }
+    var keep = "{{ card.chapter_id or '' }}";
+
+    function optionsOf(subjectId) {
+      return chapters.filter(function (item) {
+        return !item.parent_id && String(item.subject_id) === String(subjectId);
+      });
+    }
+
+    function fill(selected) {
+      var items = optionsOf(subject.value);
+      var html = '<option value="">' + (subject.value ? "不指定章节" : "先选科目") + "</option>";
+      items.forEach(function (item) {
+        html += '<option value="' + item.id + '"' +
+          (String(selected) === String(item.id) ? " selected" : "") + ">" +
+          item.name.replace(/</g, "&lt;") + "</option>";
+      });
+      chapter.innerHTML = html;
+    }
+
+    fill(keep);
+    subject.addEventListener("change", function () { fill(""); });
+  })();
+</script>
+{% endblock %}

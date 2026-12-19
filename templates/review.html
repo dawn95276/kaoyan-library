@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}错题复习 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">REVIEW</p>
+    <h1>错题复习</h1>
+    <p class="page-sub">按艾宾浩斯曲线安排复习：1 / 2 / 4 / 7 / 15 / 30 天，每次只过今天该复习的题。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-primary" href="{{ url_for('review.new_card') }}">{{ icon('plus', 17) }} 记一道错题</a>
+  </div>
+</section>
+
+<div class="stat-strip">
+  <article class="stat">
+    <span class="stat-ico">{{ icon('repeat', 18) }}</span>
+    <div><b>{{ stats.due }}</b><span>今天该复习</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('bookmark', 18) }}</span>
+    <div><b>{{ stats.active }}</b><span>错题本在册</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('check', 18) }}</span>
+    <div><b>{{ stats.today_reviewed }}</b><span>今日已复习</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('layers', 18) }}</span>
+    <div><b>{{ (stats.today_seconds / 60)|round|int }} 分钟</b><span>今日复习用时</span></div>
+  </article>
+</div>
+
+<section class="panel review-queue">
+  {% if stats.due %}
+  <div class="queue-main">
+    <div>
+      <h2>今天该复习 {{ stats.due }} 题</h2>
+      <p class="muted-note">顺序过题：先看题干，想好了再显示答案，然后按「会 / 模糊 / 不会」记录下来。</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('review.session') }}">{{ icon('play', 16) }} 开始复习</a>
+  </div>
+  {% else %}
+  <div class="queue-main">
+    <div>
+      <h2>今天没有到期错题</h2>
+      <p class="muted-note">今日已复习 {{ stats.today_reviewed }} 题，接下来按间隔自动排到明后天。</p>
+    </div>
+    <a class="btn btn-ghost" href="{{ url_for('review.session') }}">{{ icon('repeat', 16) }} 看看复习页</a>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <form class="filter-bar" method="get" action="{{ url_for('review.index') }}">
+    <div class="filter-search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="搜索题干、答案、错因…">
+    </div>
+    <select name="subject" data-autosubmit>
+      <option value="">全部板块</option>
+      {% for s in subjects %}
+      <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}</option>
+      {% endfor %}
+    </select>
+    <select name="scope" data-autosubmit>
+      <option value="active" {{ 'selected' if filters.scope == 'active' }}>错题本（未归档）</option>
+      <option value="due" {{ 'selected' if filters.scope == 'due' }}>今天该复习</option>
+      <option value="archived" {{ 'selected' if filters.scope == 'archived' }}>已归档</option>
+      <option value="all" {{ 'selected' if filters.scope == 'all' }}>全部</option>
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter', 15) }} 筛选</button>
+    {% if filters.q or filters.subject or filters.scope != 'active' %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('review.index') }}">清除</a>
+    {% endif %}
+  </form>
+
+  {% if cards %}
+  <div class="review-list">
+    {% for card in cards %}
+    <article class="review-item">
+      <div class="review-item-head">
+        {% if card.subject_name %}
+        <span class="mat-subject" style="--c: {{ card.subject_color }}"><i></i>{{ card.subject_name }}</span>
+        {% endif %}
+        {% if card.chapter_name %}
+        <span class="search-path">{{ icon('chevron-right', 11) }}{{ card.chapter_name }}</span>
+        {% endif %}
+        <span class="stage-chip">{{ card.stage_label }}</span>
+        <span class="due-chip {{ 'is-over' if card.due_delta is not none and card.due_delta <= 0 }}">{{ card.due_label }}</span>
+      </div>
+      <h3>{{ card.question }}</h3>
+      {% if card.answer_excerpt %}<p class="review-item-answer">{{ card.answer_excerpt }}</p>{% endif %}
+      {% if card.reason %}<p class="review-item-reason">{{ icon('sparkle', 12) }} 错因：{{ card.reason }}</p>{% endif %}
+      <div class="review-item-foot">
+        <span class="mat-meta">共复习 {{ card.review_count }} 次</span>
+        {% if card.last_reviewed_at %}<span class="mat-meta">上次 {{ card.last_reviewed_at|dt }}</span>{% endif %}
+        {% if card.source %}<span class="mat-meta">来源：{{ card.source }}</span>{% endif %}
+        <div class="review-item-actions">
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('review.edit_card', card_id=card.id) }}">{{ icon('edit', 14) }} 编辑</a>
+          <form method="post" action="{{ url_for('review.archive', card_id=card.id) }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ '放回错题本' if card.is_archived else '归档' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('review.delete', card_id=card.id) }}"
+                onsubmit="return confirm('删除这道错题？复习记录会一起删除。');">
+            <button class="icon-btn tiny" type="submit" title="删除">{{ icon('trash', 13) }}</button>
+          </form>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+    {{ empty_state('错题本还是空的', '做错的题记下来，比重复刷同类型题更有效；可以关联资料或知识点，下次复习直接跳回原文。',
+                   url_for('review.new_card'), '记第一道错题', 'repeat') }}
+  {% endif %}
+</section>
+{% endblock %}

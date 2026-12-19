@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, material_card, empty_state %}
+{% block title %}资料库 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">LIBRARY</p>
+    <h1>资料库{% if current_subject %} · {{ current_subject.name }}{% endif %}</h1>
+    <p class="page-sub">所有讲义、真题、视频、笔记内容都收在这里，按板块、标签与状态筛选。</p>
+  </div>
+  <div class="page-head-actions">
+    <button class="btn btn-primary" data-open-upload>{{ icon('upload', 17) }} 上传资料</button>
+  </div>
+</section>
+
+<section class="panel">
+  <form class="filter-bar" method="get" action="{{ url_for('materials.index') }}">
+    <div class="filter-search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="搜索标题、说明、标签、正文…">
+    </div>
+    <select name="subject" data-autosubmit>
+      <option value="">全部板块</option>
+      {% for s in nav_subjects %}
+        {% if s.children %}
+          <option value="{{ s.slug }}" {{ 'selected' if current_subject and current_subject.slug == s.slug }}>{{ s.name }}（全部）</option>
+          {% for c in s.children %}
+          <option value="{{ c.slug }}" {{ 'selected' if current_subject and current_subject.slug == c.slug }}>　{{ c.name }}</option>
+          {% endfor %}
+        {% else %}
+        <option value="{{ s.slug }}" {{ 'selected' if current_subject and current_subject.slug == s.slug }}>{{ s.name }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    <select name="category" data-autosubmit>
+      <option value="">全部类型</option>
+      {% for cat in categories %}
+      <option value="{{ cat }}" {{ 'selected' if filters.category == cat }}>{{ cat }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" data-autosubmit>
+      <option value="">全部状态</option>
+      {% for key, label in status_labels.items() %}
+      <option value="{{ key }}" {{ 'selected' if filters.status == key }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="tag" data-autosubmit>
+      <option value="">全部标签</option>
+      {% for tag in all_tags %}
+      <option value="{{ tag }}" {{ 'selected' if filters.tag == tag }}># {{ tag }}</option>
+      {% endfor %}
+    </select>
+    <select name="sort" data-autosubmit>
+      <option value="new" {{ 'selected' if filters.sort == 'new' }}>最新上传</option>
+      <option value="old" {{ 'selected' if filters.sort == 'old' }}>最早上传</option>
+      <option value="updated" {{ 'selected' if filters.sort == 'updated' }}>最近更新</option>
+      <option value="title" {{ 'selected' if filters.sort == 'title' }}>按标题</option>
+      <option value="size" {{ 'selected' if filters.sort == 'size' }}>按大小</option>
+      <option value="progress" {{ 'selected' if filters.sort == 'progress' }}>按进度</option>
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter', 15) }} 筛选</button>
+    {% if filters.q or filters.category or filters.status or filters.tag or current_subject %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('materials.index') }}">清除</a>
+    {% endif %}
+  </form>
+
+  <div class="result-meta">
+    <span>共 <b>{{ materials|length }}</b> 份资料</span>
+    {% if filters.q %}<span class="query-chip">关键词：{{ filters.q }}</span>{% endif %}
+    {% if filters.tag %}<span class="query-chip"># {{ filters.tag }}</span>{% endif %}
+  </div>
+
+  {% if materials %}
+  <div class="mat-grid">
+    {% for m in materials %}{{ material_card(m) }}{% endfor %}
+  </div>
+  {% else %}
+    {{ empty_state('没有匹配的资料', '换个关键词，或清空筛选条件看看；也可以现在上传一份。', url_for('materials.index'), '清空筛选', 'search') }}
+    <div class="empty-cta"><button class="btn btn-primary" data-open-upload>{{ icon('upload', 17) }} 上传资料</button></div>
+  {% endif %}
+</section>
+{% endblock %}

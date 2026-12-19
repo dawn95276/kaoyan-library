@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, subject_badge, empty_state %}
+{% block title %}章节体系 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">OUTLINE</p>
+    <h1>章节体系</h1>
+    <p class="page-sub">维护「科目 → 章节 → 小节」。知识点归类和图片识别都依赖这套结构，改名不会丢失历史归属。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('knowledge.index') }}">{{ icon('sparkle', 16) }} 去知识点</a>
+  </div>
+</section>
+
+<div class="chapter-tabs">
+  {% for s in subjects %}
+  <a class="chapter-tab {{ 'is-active' if subject.id == s.id }}"
+     href="{{ url_for('chapters.index', subject=s.slug) }}" style="--c: {{ s.color }}">
+    {{ subject_badge(s, 'sm') }}<span>{{ s.name }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<div class="chapter-layout">
+  <section class="panel">
+    <header class="panel-head">
+      <h2>{{ subject.name }} · 章节</h2>
+      <span class="panel-tip">{{ chapters|length }} 个章节 / {{ section_total }} 个小节 / {{ usage_total }} 个知识点</span>
+    </header>
+
+    <form class="chapter-add" action="{{ url_for('chapters.add') }}" method="post">
+      <input type="hidden" name="subject" value="{{ subject.slug }}">
+      <input type="text" name="name" placeholder="新增章节，例如：高等数学" maxlength="40" required>
+      <input type="text" name="keywords" placeholder="关键词，用逗号分隔（帮助自动归类）">
+      <button class="btn btn-primary btn-sm" type="submit">{{ icon('plus', 15) }} 添加章节</button>
+    </form>
+
+    {% if chapters %}
+    <div class="chapter-list">
+      {% for ch in chapters %}
+      <article class="chapter-block">
+        <header class="chapter-head">
+          <span class="chapter-order">{{ loop.index }}</span>
+          <div class="chapter-name">
+            <b>{{ ch.name }}</b>
+            <span>{{ ch.usage }} 个知识点{% if ch.sections %} · {{ ch.sections|length }} 个小节{% endif %}</span>
+          </div>
+          <div class="chapter-actions">
+            <form action="{{ url_for('chapters.move', chapter_id=ch.id) }}" method="post">
+              <input type="hidden" name="subject" value="{{ subject.slug }}">
+              <input type="hidden" name="direction" value="up">
+              <button class="icon-btn tiny" type="submit" title="上移">↑</button>
+            </form>
+            <form action="{{ url_for('chapters.move', chapter_id=ch.id) }}" method="post">
+              <input type="hidden" name="subject" value="{{ subject.slug }}">
+              <input type="hidden" name="direction" value="down">
+              <button class="icon-btn tiny" type="submit" title="下移">↓</button>
+            </form>
+          </div>
+        </header>
+
+        {% if ch.keywords %}
+        <p class="chapter-keywords">关键词：{{ ch.keywords }}</p>
+        {% endif %}
+
+        <details class="chapter-edit">
+          <summary>{{ icon('pen', 13) }} 编辑章节</summary>
+          <form class="chapter-edit-form" action="{{ url_for('chapters.edit', chapter_id=ch.id) }}" method="post">
+            <input type="hidden" name="subject" value="{{ subject.slug }}">
+            <input type="text" name="name" value="{{ ch.name }}" maxlength="40" required>
+            <input type="text" name="keywords" value="{{ ch.keywords or '' }}" placeholder="关键词">
+            <button class="btn btn-ghost btn-sm" type="submit">保存</button>
+          </form>
+          <form action="{{ url_for('chapters.delete', chapter_id=ch.id) }}" method="post"
+                onsubmit="return confirm('删除「{{ ch.name }}」及其小节？关联的 {{ ch.usage }} 个知识点会保留，但变为未归类。');">
+            <input type="hidden" name="subject" value="{{ subject.slug }}">
+            <button class="danger-link" type="submit">{{ icon('trash', 13) }} 删除本章节</button>
+          </form>
+        </details>
+
+        <div class="section-list">
+          {% for sec in ch.sections %}
+          <div class="section-row">
+            <div class="section-main">
+              <b>{{ sec.name }}</b>
+              <span>{{ sec.usage }} 个知识点{% if sec.keywords %} · {{ sec.keywords }}{% endif %}</span>
+            </div>
+            <div class="section-actions">
+              <form action="{{ url_for('chapters.move', chapter_id=sec.id) }}" method="post">
+                <input type="hidden" name="subject" value="{{ subject.slug }}">
+                <input type="hidden" name="direction" value="up">
+                <button class="icon-btn tiny" type="submit" title="上移">↑</button>
+              </form>
+              <form action="{{ url_for('chapters.move', chapter_id=sec.id) }}" method="post">
+                <input type="hidden" name="subject" value="{{ subject.slug }}">
+                <input type="hidden" name="direction" value="down">
+                <button class="icon-btn tiny" type="submit" title="下移">↓</button>
+              </form>
+              <details class="section-edit">
+                <summary class="icon-btn tiny" title="编辑">{{ icon('pen', 13) }}</summary>
+                <form class="section-edit-form" action="{{ url_for('chapters.edit', chapter_id=sec.id) }}" method="post">
+                  <input type="hidden" name="subject" value="{{ subject.slug }}">
+                  <input type="text" name="name" value="{{ sec.name }}" maxlength="40" required>
+                  <input type="text" name="keywords" value="{{ sec.keywords or '' }}" placeholder="关键词">
+                  <button class="btn btn-ghost btn-sm" type="submit">保存</button>
+                </form>
+                <form action="{{ url_for('chapters.delete', chapter_id=sec.id) }}" method="post"
+                      onsubmit="return confirm('删除小节「{{ sec.name }}」？关联知识点会保留但变为未归类。');">
+                  <input type="hidden" name="subject" value="{{ subject.slug }}">
+                  <button class="danger-link" type="submit">{{ icon('trash', 12) }} 删除小节</button>
+                </form>
+              </details>
+            </div>
+          </div>
+          {% endfor %}
+
+          <form class="section-add" action="{{ url_for('chapters.add') }}" method="post">
+            <input type="hidden" name="subject" value="{{ subject.slug }}">
+            <input type="hidden" name="parent_id" value="{{ ch.id }}">
+            <input type="text" name="name" placeholder="新增小节" maxlength="40" required>
+            <input type="text" name="keywords" placeholder="关键词">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ icon('plus', 14) }} 添加</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+      {{ empty_state('这个科目还没有章节', '先添加一个大章节，再往里加小节；识别时就会自动建议到这里。', None, None, 'layers') }}
+    {% endif %}
+  </section>
+
+  <aside class="chapter-side">
+    <section class="panel">
+      <header class="panel-head"><h2>维护说明</h2></header>
+      <ul class="help-list">
+        <li>章节用于大块归档（如「高等数学」），小节用于细分（如「极限」）。</li>
+        <li>排序会影响确认页下拉顺序，也影响知识点列表的归类展示。</li>
+        <li>关键词用于图片识别后的自动归类，可随时补充同义说法。</li>
+        <li>删除章节不会删除知识点，只会把它们变为“未归类”，可重新指定。</li>
+        <li>已有知识点的章节改名后 ID 不变，历史归属不会丢失。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

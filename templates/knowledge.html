@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}知识点 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">KNOWLEDGE</p>
+    <h1>知识点</h1>
+    <p class="page-sub">拍下讲义或笔记里的重点，识别成结构化知识点，自动归到「科目 → 章节 → 小节」。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-primary" href="{{ url_for('knowledge.import_page') }}">{{ icon('upload', 17) }} 图片导入</a>
+  </div>
+</section>
+
+<div class="stat-strip">
+  <article class="stat">
+    <span class="stat-ico">{{ icon('sparkle', 18) }}</span>
+    <div><b>{{ stats.total }}</b><span>知识点总数</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('file', 18) }}</span>
+    <div><b>{{ stats.images }}</b><span>图片来源入库</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('clock', 18) }}</span>
+    <div><b>{{ stats.pending }}</b><span>待确认草稿</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('target', 18) }}</span>
+    <div>
+      <b class="stat-status {{ 'ok' if ocr.available else 'warn' }}">{{ '就绪' if ocr.available else '待配置' }}</b>
+      <span>{{ ocr.label }}</span>
+    </div>
+  </article>
+</div>
+
+<section class="panel" style="margin-top:16px">
+  <form class="filter-bar" method="get" action="{{ url_for('knowledge.index') }}">
+    <div class="filter-search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="搜索知识点标题或内容…">
+    </div>
+    <select name="subject" data-autosubmit>
+      <option value="">全部板块</option>
+      {% for s in subjects %}
+        {% if s.children %}
+        <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}（全部）</option>
+          {% for c in s.children %}
+          <option value="{{ c.slug }}" {{ 'selected' if filters.subject == c.slug }}>　{{ c.name }}</option>
+          {% endfor %}
+        {% else %}
+        <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter', 15) }} 筛选</button>
+    {% if filters.q or filters.subject %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge.index') }}">清除</a>
+    {% endif %}
+  </form>
+
+  {% if points %}
+  <div class="know-grid">
+    {% for p in points %}
+    <article class="know-card" style="--c: {{ p.subject_color }}">
+      <div class="know-path">
+        <span class="mat-subject" style="--c: {{ p.subject_color }}"><i></i>{{ p.subject_name }}</span>
+        {% if p.chapter_name %}{{ icon('chevron-right', 12) }}<span>{{ p.chapter_name }}</span>{% endif %}
+        {% if p.section_name %}{{ icon('chevron-right', 12) }}<span>{{ p.section_name }}</span>{% endif %}
+      </div>
+      <h3><a href="{{ url_for('knowledge.detail', point_id=p.id) }}">{{ p.title }}</a></h3>
+      {% if p.content and p.content != p.title %}
+      <p>{{ p.content }}</p>
+      {% endif %}
+      <div class="know-foot">
+        <span class="know-source">{{ icon('sparkle', 12) }}
+          {% if p.source == 'pdf' %}PDF 拆页{% elif p.source == 'manual' %}手动录入{% else %}图片识别{% endif %}
+        </span>
+        {% if p.material_title %}
+        <a class="know-material" href="{{ url_for('materials.detail', mid=p.material_id) }}">
+          {{ icon('file', 12) }} {{ p.material_title|truncate(18, True) }}
+        </a>
+        {% endif %}
+        <span class="know-date">{{ p.created_at|dt }}</span>
+        <form action="{{ url_for('knowledge.delete', point_id=p.id) }}" method="post"
+              onsubmit="return confirm('删除这个知识点吗？');">
+          <button class="icon-btn tiny" type="submit" title="删除">{{ icon('trash', 13) }}</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+    {{ empty_state('知识点库还是空的',
+                   '把讲义里的一页拍下来导入，系统会识别文字并建议归档到对应章节，确认后才会入库。',
+                   url_for('knowledge.import_page'), '开始图片导入', 'sparkle') }}
+  {% endif %}
+</section>
+{% endblock %}

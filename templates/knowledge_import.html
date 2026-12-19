@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}图片导入知识点 · 考研资料库{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('knowledge.index') }}">知识点</a>
+  {{ icon('chevron-right', 13) }}
+  <span>图片导入</span>
+</nav>
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">IMAGE TO KNOWLEDGE</p>
+    <h1>图片导入知识点</h1>
+    <p class="page-sub">识别只是第一步；抽取结果会先进入确认页，由你修改归类后才写入知识库。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('knowledge.pdf_import_page') }}">{{ icon('file', 16) }} PDF 拆页导入</a>
+  </div>
+</section>
+
+<ol class="steps">
+  <li><span>1</span><div><b>上传图片</b><small>讲义、笔记、板书截图</small></div></li>
+  <li><span>2</span><div><b>本地识别</b><small>{{ ocr.label }}</small></div></li>
+  <li><span>3</span><div><b>抽取与归类</b><small>拆成知识点并给出章节建议</small></div></li>
+  <li><span>4</span><div><b>人工确认</b><small>可改可删，确认后才入库</small></div></li>
+</ol>
+
+<div class="import-layout">
+  <form class="panel import-card" id="scanForm" action="{{ url_for('knowledge.scan') }}" method="post" enctype="multipart/form-data">
+    <h2>选择一张图片</h2>
+    <label class="dropzone knowledge-drop" id="imageDropzone">
+      <input type="file" name="image" id="knowledgeImage" accept="image/*" required>
+      <span class="dropzone-icon">{{ icon('upload', 24) }}</span>
+      <strong>拖拽图片到这里，或点击选择</strong>
+      <small>建议使用清晰、光线均匀的截图或拍照，单张效果最好</small>
+      <span class="file-picked" id="imagePicked"></span>
+    </label>
+
+    <div class="field">
+      <label>限定科目 <span class="optional">（可选，留空则由系统自动判断）</span></label>
+      <select name="subject_id">
+        <option value="">自动判断</option>
+        {% for s in subjects %}
+          {% if s.children %}
+            {% for c in s.children %}
+            <option value="{{ c.id }}">{{ s.short_name }} · {{ c.name }}</option>
+            {% endfor %}
+          {% else %}
+          <option value="{{ s.id }}">{{ s.name }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="field">
+      <label>来源资料 <span class="optional">（可选，入库后可一键跳回资料）</span></label>
+      <select name="material_id">
+        <option value="">不关联资料</option>
+        {% for m in materials %}
+        <option value="{{ m.id }}" {{ 'selected' if selected_material_id == m.id }}>{{ m.title }}（{{ m.subject_name }}）</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button class="btn btn-primary" type="submit" style="width:100%">{{ icon('sparkle', 17) }} 开始识别</button>
+    <p class="field-hint">识别在本机完成，图片不会上传到网络。</p>
+  </form>
+
+  <aside class="import-side">
+    <section class="panel">
+      <header class="panel-head"><h2>识别后端</h2></header>
+      <div class="ocr-box {{ 'ok' if ocr.available else 'warn' }}">
+        <span class="ocr-dot"></span>
+        <div>
+          <b>{{ ocr.label }}</b>
+          <p>{{ ocr.message }}</p>
+        </div>
+      </div>
+      <p class="muted-note" style="margin-top:10px">
+        本地 OCR 完全离线；也可以在「设置 → 知识点识别」里切换到支持读图的视觉大模型。
+      </p>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('settings.index') }}" style="margin-top:10px">
+        {{ icon('gear', 15) }} 去设置识别后端
+      </a>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><h2>使用建议</h2></header>
+      <ul class="help-list">
+        <li>一次只传一页，识别率更高，归类也更准。</li>
+        <li>图片里的标题、编号会被当作知识点边界。</li>
+        <li>如果图片太模糊识别失败，确认页仍支持手动粘贴文字后重新抽取。</li>
+        <li>入库后可以在「知识点」页按板块和关键词检索。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

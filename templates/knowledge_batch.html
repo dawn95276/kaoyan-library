@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}PDF 识别批次 · 知识点{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('knowledge.index') }}">知识点</a>
+  {{ icon('chevron-right', 13) }}
+  <span>PDF 批次确认</span>
+</nav>
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">BATCH REVIEW</p>
+    <h1>逐页确认识别结果</h1>
+    <p class="page-sub">
+      {{ source_name or 'PDF 文档' }} · 已确认 {{ done }} / {{ total }} 页
+      {% if material_id %}· <a class="link-inline" href="{{ url_for('materials.detail', mid=material_id) }}">查看来源资料</a>{% endif %}
+    </p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('knowledge.index') }}">返回知识点</a>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="batch-progress">
+    <div class="track"><i style="width: {{ (done / total * 100)|round|int if total else 0 }}%"></i></div>
+    <span>{{ done }} / {{ total }} 页已入库</span>
+  </div>
+
+  <div class="page-grid">
+    {% for d in drafts %}
+    <a class="page-card {{ 'is-done' if d.status == 'confirmed' }}" href="{{ url_for('knowledge.review', draft_id=d.id) }}">
+      <div class="page-thumb">
+        <img src="{{ url_for('knowledge.draft_image', draft_id=d.id) }}" alt="第 {{ d.page_no }} 页" loading="lazy">
+      </div>
+      <div class="page-info">
+        <b>第 {{ d.page_no }} 页</b>
+        <span class="status-pill {{ 'done' if d.status == 'confirmed' else 'learning' }}">
+          {{ '已入库' if d.status == 'confirmed' else '待确认' }}
+        </span>
+      </div>
+      <div class="page-meta">
+        <span>{{ d.point_count }} 个知识点</span>
+        {% if d.error %}<span class="page-error">识别失败</span>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+
+  <p class="muted-note" style="margin-top:14px">确认一页后会自动跳到下一页待确认的内容；全部完成后回到本页。</p>
+</section>
+{% endblock %}

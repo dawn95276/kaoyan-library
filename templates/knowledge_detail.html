@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}{{ point.title }} · 知识点{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('knowledge.index') }}">知识点</a>
+  {{ icon('chevron-right', 13) }}
+  <span>{{ point.title }}</span>
+</nav>
+
+<section class="panel">
+  <div class="know-path" style="margin-bottom:10px">
+    <span class="mat-subject" style="--c: {{ point.subject_color }}"><i></i>{{ point.subject_name }}</span>
+    {% if point.chapter_name %}{{ icon('chevron-right', 12) }}<span>{{ point.chapter_name }}</span>{% endif %}
+    {% if point.section_name %}{{ icon('chevron-right', 12) }}<span>{{ point.section_name }}</span>{% endif %}
+  </div>
+  <h1 style="font-size:22px;line-height:1.4;margin-bottom:14px">{{ point.title }}</h1>
+  <div class="note-body" style="font-size:13.5px;line-height:1.9">
+    {% if point.content %}{{ point.content|md }}{% else %}<p class="muted-note">这条知识点还没有正文。</p>{% endif %}
+  </div>
+  <div class="know-foot" style="margin-top:18px">
+    <span class="know-source">{{ icon('sparkle', 12) }}
+      {% if point.source == 'pdf' %}PDF 拆页{% elif point.source == 'manual' %}手动录入{% else %}图片识别{% endif %}
+    </span>
+    {% if point.material_title %}
+    <a class="know-material" href="{{ url_for('materials.detail', mid=point.material_id) }}">
+      {{ icon('file', 12) }} {{ point.material_title|truncate(24, True) }}
+    </a>
+    {% endif %}
+    <span class="know-date">{{ point.created_at|dt }}</span>
+    <form action="{{ url_for('knowledge.delete', point_id=point.id) }}" method="post"
+          onsubmit="return confirm('删除这个知识点吗？');">
+      <button class="icon-btn tiny" type="submit" title="删除">{{ icon('trash', 13) }}</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

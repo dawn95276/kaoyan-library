@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}PDF 拆页导入知识点 · 考研资料库{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('knowledge.index') }}">知识点</a>
+  {{ icon('chevron-right', 13) }}
+  <a href="{{ url_for('knowledge.import_page') }}">图片导入</a>
+  {{ icon('chevron-right', 13) }}
+  <span>PDF 拆页导入</span>
+</nav>
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">PDF TO KNOWLEDGE</p>
+    <h1>PDF 拆页导入</h1>
+    <p class="page-sub">按页或范围拆成图片，逐页识别、逐页确认；不确认不会入库。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('knowledge.import_page') }}">{{ icon('upload', 16) }} 单图导入</a>
+  </div>
+</section>
+
+<ol class="steps">
+  <li><span>1</span><div><b>选择 PDF</b><small>上传或从资料库挑</small></div></li>
+  <li><span>2</span><div><b>指定页码</b><small>1-5 / 3,7 / 留空</small></div></li>
+  <li><span>3</span><div><b>逐页识别</b><small>每页生成一份草稿</small></div></li>
+  <li><span>4</span><div><b>逐页确认</b><small>确认一页自动跳下一页</small></div></li>
+</ol>
+
+<div class="import-layout">
+  <form class="panel import-card" id="scanForm" action="{{ url_for('knowledge.pdf_scan') }}"
+        method="post" enctype="multipart/form-data">
+    <h2>选择 PDF 与页码</h2>
+
+    <label class="dropzone knowledge-drop">
+      <input type="file" name="pdf" accept="application/pdf,.pdf">
+      <span class="dropzone-icon">{{ icon('file', 24) }}</span>
+      <strong>拖拽 PDF 到这里，或点击选择</strong>
+      <small>也可以不传文件，直接从下方资料库选择已有 PDF</small>
+      <span class="file-picked"></span>
+    </label>
+
+    <div class="field">
+      <label>或从资料库选择 PDF</label>
+      <select name="material_id">
+        <option value="">不选择</option>
+        {% for m in materials %}
+        <option value="{{ m.id }}" {{ 'selected' if selected_material_id == m.id }}>{{ m.title }}（{{ m.subject_name }}）</option>
+        {% endfor %}
+      </select>
+      {% if not materials %}
+      <p class="field-hint">资料库里还没有 PDF，可以直接上传一个。</p>
+      {% endif %}
+    </div>
+
+    <div class="field">
+      <label>页码范围 <span class="optional">（留空表示从第 1 页开始，单次最多 {{ max_pages }} 页）</span></label>
+      <input type="text" name="pages" placeholder="例如：1-5,8">
+    </div>
+
+    <div class="field">
+      <label>限定科目 <span class="optional">（可选，留空自动判断）</span></label>
+      <select name="subject_id">
+        <option value="">自动判断</option>
+        {% for s in subjects %}
+          {% if s.children %}
+            {% for c in s.children %}
+            <option value="{{ c.id }}">{{ s.short_name }} · {{ c.name }}</option>
+            {% endfor %}
+          {% else %}
+          <option value="{{ s.id }}">{{ s.name }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </div>
+
+    <button class="btn btn-primary" type="submit" style="width:100%">{{ icon('sparkle', 17) }} 开始拆页识别</button>
+    <p class="field-hint">页数越多耗时越长；建议先导入一个章节的几页试试效果。</p>
+  </form>
+
+  <aside class="import-side">
+    <section class="panel">
+      <header class="panel-head"><h2>识别后端</h2></header>
+      <div class="ocr-box {{ 'ok' if ocr.available else 'warn' }}">
+        <span class="ocr-dot"></span>
+        <div><b>{{ ocr.label }}</b><p>{{ ocr.message }}</p></div>
+      </div>
+      <p class="muted-note" style="margin-top:10px">
+        每页会单独生成草稿，识别失败的那一页仍可手动粘贴文字补录。
+      </p>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><h2>注意</h2></header>
+      <ul class="help-list">
+        <li>单次最多 {{ max_pages }} 页，避免一次等待过久。</li>
+        <li>页码格式：`3`、`2-5`、`1,4,7-9`，留空从第一页开始。</li>
+        <li>关联资料后，入库的知识点可以跳回这份 PDF。</li>
+        <li>拆出的页面图片保存在 data/uploads/knowledge/pdfs/。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}设置 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">SETTINGS</p>
+    <h1>设置</h1>
+    <p class="page-sub">考试目标、每日时长与数据位置都在这里调整。</p>
+  </div>
+</section>
+
+<div class="settings-grid">
+  <form class="panel" action="{{ url_for('settings.index') }}" method="post">
+    <header class="panel-head"><h2>备考目标</h2></header>
+    <div class="stack-form">
+      <label>你的称呼
+        <input type="text" name="user_name" value="{{ settings.user_name }}" required>
+      </label>
+      <label>考试名称
+        <input type="text" name="exam_name" value="{{ settings.exam_name }}" placeholder="考研初试">
+      </label>
+      <label>目标院校
+        <input type="text" name="school" value="{{ settings.school or '' }}" placeholder="填写你的目标院校（选填）">
+      </label>
+      <label>考试日期
+        <input type="date" name="exam_date" value="{{ settings.exam_date }}" required>
+      </label>
+      <p class="field-hint">总览页的倒计时按这个日期计算，考试结束后记得更新为下一年。</p>
+      <label>每日学习目标（分钟）
+        <input type="number" name="daily_goal" min="30" max="900" step="10" value="{{ settings.daily_goal }}">
+      </label>
+      <label>默认主题
+        <select name="theme">
+          <option value="light" {{ 'selected' if settings.theme == 'light' }}>浅色</option>
+          <option value="dark" {{ 'selected' if settings.theme == 'dark' }}>深色</option>
+        </select>
+      </label>
+
+      <div class="form-divider">考试方案与科目</div>
+      <p class="field-hint">当前方案：{{ scheme_name }}。切换方案只隐藏空科目，已有资料与笔记不会丢失。</p>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('schemes.index') }}">
+        {{ icon('target', 15) }} 管理考试方案与科目
+      </a>
+
+      <div class="form-divider">知识点图片识别</div>
+      <label>识别后端
+        <select name="ocr_provider" id="ocrProvider">
+          <option value="local" {{ 'selected' if local_config.ocr.provider == 'local' }}>本地 OCR（离线，RapidOCR）</option>
+          <option value="vision" {{ 'selected' if local_config.ocr.provider == 'vision' }}>视觉大模型（需要 API Key）</option>
+        </select>
+      </label>
+      <div class="ocr-box {{ 'ok' if ocr.available else 'warn' }}">
+        <span class="ocr-dot"></span>
+        <div>
+          <b>{{ ocr.label }}</b>
+          <p>{{ ocr.message }}</p>
+        </div>
+      </div>
+      <label>视觉模型 Base URL
+        <input type="text" name="vision_base_url" value="{{ local_config.vision.base_url }}"
+               placeholder="https://api.deepseek.com">
+      </label>
+      <label>视觉模型 ID
+        <input type="text" name="vision_model" value="{{ local_config.vision.model }}"
+               placeholder="deepseek-flash">
+      </label>
+      <label>API Key
+        <input type="password" name="vision_api_key" autocomplete="new-password"
+               placeholder="{{ '已保存：' + masked_key if masked_key else '未配置' }}（留空表示不修改）">
+      </label>
+      <p class="field-hint">Key 只保存在项目根目录的 config.local.json，不会写入数据库或源码；该文件已被 .gitignore 忽略。</p>
+
+      <button class="btn btn-primary" type="submit">{{ icon('check', 17) }} 保存设置</button>
+    </div>
+  </form>
+
+  <div class="settings-side">
+    <section class="panel">
+      <header class="panel-head"><h2>数据概览</h2></header>
+      <ul class="data-stats">
+        <li><span>资料</span><b>{{ stats.materials }}</b></li>
+        <li><span>笔记</span><b>{{ stats.notes }}</b></li>
+        <li><span>任务</span><b>{{ stats.tasks }}</b></li>
+        <li><span>学习记录</span><b>{{ stats.logs }}</b></li>
+        <li><span>资料占用</span><b>{{ stats.storage|size }}</b></li>
+      </ul>
+      <div class="button-row">
+        <form action="{{ url_for('settings.open_data') }}" method="post">
+          <button class="btn btn-ghost btn-sm" type="submit">{{ icon('folder', 15) }} 打开数据目录</button>
+        </form>
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('settings.export') }}">{{ icon('download', 15) }} 导出 JSON 备份</a>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><h2>存储位置</h2></header>
+      <dl class="meta-list path-list">
+        <div><dt>数据目录</dt><dd>{{ data_dir }}</dd></div>
+        <div><dt>数据库</dt><dd>{{ db_path }}</dd></div>
+        <div><dt>资料文件</dt><dd>{{ data_dir }}\uploads</dd></div>
+      </dl>
+      <p class="muted-note">所有数据只存在这台电脑上。换电脑时，把整个「考研资料库」文件夹复制过去即可；备份时也建议同时复制 data 目录。</p>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><h2>使用说明</h2></header>
+      <ul class="help-list">
+        <li>上传：右上角「上传资料」，可多选文件批量上传，也可以直接粘贴文字保存为文本资料。</li>
+        <li>预览：PDF、图片、音视频、文本可以直接在网页里看，Word / PPT / Excel 建议用「本机打开」。</li>
+        <li>进度：在资料详情页把状态改为「学习中 / 已完成」，统计页会同步更新。</li>
+        <li>学习记录：总览页可以按分钟记录每科投入，形成热力图与连续打卡。</li>
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

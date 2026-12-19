@@ -1,0 +1,174 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}学习统计 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">INSIGHTS</p>
+    <h1>学习统计</h1>
+    <p class="page-sub">资料是死的，投入的时间才是活的。这里看你真正做了什么。</p>
+  </div>
+  <div class="page-head-actions">
+    <span class="streak-pill">{{ icon('flame', 16) }} 连续打卡 {{ streak }} 天</span>
+  </div>
+</section>
+
+<div class="stat-strip wide">
+  <article class="stat">
+    <span class="stat-ico">{{ icon('clock', 18) }}</span>
+    <div><b>{{ total_minutes|minutes }}</b><span>累计专注</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('book', 18) }}</span>
+    <div><b>{{ total_materials }}</b><span>资料总数</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('check', 18) }}</span>
+    <div><b>{{ total_done }}</b><span>已学完</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('pen', 18) }}</span>
+    <div><b>{{ total_notes }}</b><span>学习笔记</span></div>
+  </article>
+  <article class="stat">
+    <span class="stat-ico">{{ icon('target', 18) }}</span>
+    <div><b>{{ today_minutes }}′</b><span>今日已学</span></div>
+  </article>
+</div>
+
+<div class="stats-grid">
+  <section class="panel">
+    <header class="panel-head">
+      <h2>最近 14 天专注时长</h2>
+      <span class="panel-tip">单位：分钟</span>
+    </header>
+    <div class="bar-chart">
+      {% for d in day_series %}
+      <div class="bar-col" title="{{ d.label }} · {{ d.minutes }} 分钟">
+        <span class="bar-value">{{ d.minutes if d.minutes else '' }}</span>
+        <div class="bar-wrap"><i style="height: {{ (d.minutes / peak * 100)|round|int if d.minutes else 2 }}%"></i></div>
+        <span class="bar-label">{{ d.label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <header class="panel-head"><h2>各板块投入</h2></header>
+    <ul class="subject-bars">
+      {% for s in subject_rows %}
+      <li>
+        <div class="sb-head">
+          <span class="mat-subject" style="--c: {{ s.color }}"><i></i>{{ s.short_name }}</span>
+          <span>{{ s.minutes|minutes }}</span>
+        </div>
+        <div class="track"><i style="width: {{ (s.minutes / total_minutes * 100)|round|int if total_minutes else 0 }}%; background: {{ s.color }}"></i></div>
+        <div class="sb-meta">{{ s.total }} 份资料 · 完成 {{ s.done }} · {{ s.notes }} 篇笔记</div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>学习热力图</h2>
+    <span class="panel-tip">近 13 周 · 颜色越深投入越多</span>
+  </header>
+  <div class="heatmap">
+    <div class="heat-weekday">
+      <span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span>
+    </div>
+    <div class="heat-weeks">
+      {% for week in heatmap|batch(7) %}
+      <div class="heat-week">
+        {% for day in week %}
+        <span class="heat-cell lv-{{ day.level }}"
+              title="{{ day.date.strftime('%Y-%m-%d') }} · {{ day.minutes }} 分钟"></span>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="heat-legend">
+    <span>少</span><i class="lv-0"></i><i class="lv-1"></i><i class="lv-2"></i><i class="lv-3"></i><i class="lv-4"></i><span>多</span>
+  </div>
+</section>
+
+<div class="stats-grid">
+  <section class="panel">
+    <header class="panel-head"><h2>资料类型分布</h2></header>
+    {% if category_rows %}
+    <ul class="dist-list">
+      {% for row in category_rows %}
+      <li>
+        <span class="dist-name">{{ row.category }}</span>
+        <div class="track"><i style="width: {{ (row.c / category_total * 100)|round|int }}%"></i></div>
+        <span class="dist-num">{{ row.c }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted-note">还没有资料数据。</p>
+    {% endif %}
+    <div class="status-summary">
+      <span class="status-pill todo">未开始 {{ status_rows.get('todo', 0) }}</span>
+      <span class="status-pill learning">学习中 {{ status_rows.get('learning', 0) }}</span>
+      <span class="status-pill done">已完成 {{ status_rows.get('done', 0) }}</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <header class="panel-head">
+      <h2>计时会话</h2>
+      <a class="link-more" href="{{ url_for('study.sessions') }}">查看全部 {{ icon('chevron-right', 14) }}</a>
+    </header>
+    {% if timer_sessions %}
+    <div class="session-list">
+      {% for s in timer_sessions %}
+      <div class="session-row">
+        <span class="log-dot" style="--c: {{ s.subject_color or '#8a93a6' }}"></span>
+        <div class="session-main">
+          <b>{{ s.subject_name or '未分类' }}{% if s.note %} · {{ s.note }}{% endif %}</b>
+          <span>{{ s.started_at }} → {{ s.ended_at }}
+            {% if s.material_title %} · 资料：{{ s.material_title }}{% endif %}
+            {% if s.knowledge_title %} · 知识点：{{ s.knowledge_title }}{% endif %}
+          </span>
+        </div>
+        <span class="session-min">{{ s.minutes }}′</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted-note">还没有计时记录，点右下角「开始学习」试试。</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <header class="panel-head">
+      <h2>学习记录</h2>
+      <a class="link-more" href="{{ url_for('dashboard.index') }}#today-log">去记录 {{ icon('chevron-right', 14) }}</a>
+    </header>
+    {% if logs %}
+    <ul class="log-list full">
+      {% for log in logs %}
+      <li>
+        <span class="log-dot" style="--c: {{ log.subject_color or '#8a93a6' }}"></span>
+        <div class="log-main">
+          <b>{{ log.subject_name or '未分类' }}</b>
+          <span>{{ log.note or '学习记录' }} · {{ log.log_date }}</span>
+        </div>
+        <span class="log-min">{{ log.minutes }}′</span>
+        <form action="{{ url_for('study.delete', log_id=log.id) }}" method="post">
+          <button class="icon-btn tiny" type="submit" title="删除记录">{{ icon('x', 13) }}</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted-note">还没有学习记录，先在总览页记一笔。</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

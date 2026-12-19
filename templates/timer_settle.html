@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, subject_badge %}
+{% block title %}学习结算 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">SESSION REVIEW</p>
+    <h1>本次学习结算</h1>
+    <p class="page-sub">
+      时长会自动写入统计。下面的摘要由学习期间的行为自动汇总，可以自由补充或删改。
+    </p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="settle-card">
+    <div class="settle-head">
+      <div>
+        <div class="settle-minutes">{{ pending.minutes }}′</div>
+        <p class="settle-meta">
+          {{ pending.started_at }} → {{ pending.ended_at }}
+          {% if pending.subject_name %} · {{ pending.subject_name }}{% else %} · 未分类{% endif %}
+        </p>
+      </div>
+      {% if counts.material or counts.knowledge or counts.note or counts.task or counts.review %}
+      <div class="settle-events">
+        {% if counts.material %}<span class="chip">资料 {{ counts.material }}</span>{% endif %}
+        {% if counts.knowledge %}<span class="chip">知识点 {{ counts.knowledge }}</span>{% endif %}
+        {% if counts.note %}<span class="chip">笔记 {{ counts.note }}</span>{% endif %}
+        {% if counts.task %}<span class="chip">任务 {{ counts.task }}</span>{% endif %}
+        {% if counts.review %}<span class="chip">错题复习 {{ counts.review }}</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    {% if events %}
+    <div>
+      <p class="settle-meta" style="margin-bottom:6px">学习期间的操作：</p>
+      <div class="settle-events">
+        {% for e in events %}
+        <span class="chip">
+          {% if e.kind == 'material' %}资料{% elif e.kind == 'knowledge' %}知识点{% elif e.kind == 'note' %}笔记{% elif e.kind == 'review' %}错题复习{% else %}任务{% endif %}
+          · {{ e.label or ('#' + e.ref_id|string) }}
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <p class="muted-note">这次学习没有捕获到具体操作，可以手动补充一句。</p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('study.timer_settle') }}">
+      <div class="settle-subjects">
+        <label>
+          <input type="radio" name="subject_id" value=""
+                 {{ 'checked' if not pending.subject_id }}>
+          <span>{{ icon('inbox', 13) }} 未分类</span>
+        </label>
+        {% for s in subjects %}
+        <label>
+          <input type="radio" name="subject_id" value="{{ s.id }}"
+                 {{ 'checked' if pending.subject_id == s.id }}>
+          <span>{{ subject_badge(s, 'sm') }} {{ s.short_name }}</span>
+        </label>
+        {% endfor %}
+      </div>
+
+      <label class="settle-note" style="margin-top:14px">
+        学习记录内容（可补充）
+        <textarea name="note" maxlength="500"
+                  placeholder="例如：高数极限强化第 3 讲，错题二刷">{{ summary }}</textarea>
+      </label>
+
+      <details style="margin-top:12px">
+        <summary class="settle-meta" style="cursor:pointer">关联资料 / 知识点（选填）</summary>
+        <div class="settle-extra" style="margin-top:8px">
+          <select name="material_id">
+            <option value="">不关联资料</option>
+            {% for m in materials %}<option value="{{ m.id }}">{{ m.title }}</option>{% endfor %}
+          </select>
+          <select name="knowledge_id">
+            <option value="">不关联知识点</option>
+            {% for k in knowledge %}<option value="{{ k.id }}">{{ k.title }}</option>{% endfor %}
+          </select>
+        </div>
+      </details>
+
+      <div class="settle-actions" style="margin-top:16px">
+        <button class="btn btn-primary" type="submit">{{ icon('check', 16) }} 保存记录</button>
+        <button class="btn btn-ghost" type="submit" name="skip" value="1">跳过，记未分类</button>
+        <span class="spacer"></span>
+        <span class="muted-note">科目会记住为下次默认</span>
+      </div>
+    </form>
+
+    <form method="post" action="{{ url_for('study.timer_settle') }}"
+          onsubmit="return confirm('放弃本次学习？不会写入任何记录。');">
+      <input type="hidden" name="action" value="discard">
+      <button class="btn btn-ghost btn-sm btn-danger-text" type="submit">放弃本次</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

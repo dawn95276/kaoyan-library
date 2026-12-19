@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}确认识别结果 · 知识点{% endblock %}
+
+{% macro subject_options(selected, placeholder='选择科目') -%}
+<option value="">{{ placeholder }}</option>
+{% for s in subjects %}
+  {% if s.children %}
+    {% for c in s.children %}
+    <option value="{{ c.id }}" {{ 'selected' if selected == c.id }}>{{ s.short_name }} · {{ c.name }}</option>
+    {% endfor %}
+  {% else %}
+  <option value="{{ s.id }}" {{ 'selected' if selected == s.id }}>{{ s.name }}</option>
+  {% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('knowledge.index') }}">知识点</a>
+  {{ icon('chevron-right', 13) }}
+  <a href="{{ url_for('knowledge.import_page') }}">图片导入</a>
+  {{ icon('chevron-right', 13) }}
+  <span>确认结果</span>
+</nav>
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">REVIEW</p>
+    <h1>确认识别结果</h1>
+    <p class="page-sub">逐条核对标题、科目、章节与小节，确认后才会写入知识库。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('knowledge.index') }}">放弃本次导入</a>
+  </div>
+</section>
+
+{% if batch %}
+<div class="batch-nav">
+  <div class="batch-nav-main">
+    <b>第 {{ batch.current }} / {{ batch.total }} 页</b>
+    <span>已确认 {{ batch.done }} 页</span>
+  </div>
+  <div class="batch-nav-links">
+    {% if batch.prev %}<a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge.review', draft_id=batch.prev) }}">上一页</a>{% endif %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge.batch', token=batch.token) }}">批次总览</a>
+    {% if batch.next %}<a class="btn btn-ghost btn-sm" href="{{ url_for('knowledge.review', draft_id=batch.next) }}">下一页</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if material %}
+<p class="linked-material">来源资料：<a href="{{ url_for('materials.detail', mid=material.id) }}">{{ material.title }}</a></p>
+{% endif %}
+
+{% if draft.error %}
+<div class="alert alert-error">
+  {{ icon('x', 16) }}
+  <div>
+    <b>识别没有完成</b>
+    <p>{{ draft.error }}</p>
+    <p>你仍然可以在右侧「识别原文」里手动粘贴文字，然后点「重新抽取知识点」。</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="review-layout">
+  <aside class="review-left">
+    <section class="panel tight">
+      <div class="panel-head">
+        <h2>原图</h2>
+        <a class="link-more" href="{{ url_for('knowledge.draft_image', draft_id=draft.id) }}" target="_blank">
+          新窗口打开 {{ icon('external', 13) }}
+        </a>
+      </div>
+      <a class="review-image" href="{{ url_for('knowledge.draft_image', draft_id=draft.id) }}" target="_blank">
+        <img src="{{ url_for('knowledge.draft_image', draft_id=draft.id) }}" alt="导入的图片">
+      </a>
+      <p class="preview-hint">识别方式：{{ '本地 OCR' if draft.provider == 'local' else '视觉大模型' }}</p>
+    </section>
+
+    <section class="panel tight">
+      <div class="panel-head">
+        <h2>识别原文</h2>
+        <span class="panel-tip">可修改后重新抽取</span>
+      </div>
+      <form action="{{ url_for('knowledge.re_extract', draft_id=draft.id) }}" method="post">
+        <textarea name="raw_text" class="raw-textarea" rows="10"
+                  placeholder="识别失败时，可直接把图片里的文字粘贴到这里">{{ draft.raw_text }}</textarea>
+        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('sparkle', 15) }} 重新抽取知识点</button>
+      </form>
+    </section>
+  </aside>
+
+  <section class="review-right">
+    <form action="{{ url_for('knowledge.confirm', draft_id=draft.id) }}" method="post" id="pointsForm">
+      <div class="review-toolbar">
+        <div>
+          <b>共 <span id="pointCount">{{ points|length }}</span> 条知识点</b>
+          <span class="panel-tip">标题与科目为必填，归错可以随时改</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="addPoint">{{ icon('plus', 15) }} 添加一条</button>
+      </div>
+
+      <div id="pointsList">
+        {% for p in points %}
+        <article class="point-row" data-chapter="{{ p.chapter_id or '' }}" data-section="{{ p.section_id or '' }}">
+          <header class="point-head">
+            <span class="point-index">{{ loop.index }}</span>
+            {% if p.score %}<span class="suggest-badge">{{ icon('sparkle', 12) }} 自动建议</span>{% endif %}
+            <button type="button" class="icon-btn tiny remove-point" title="移除这条">{{ icon('x', 13) }}</button>
+          </header>
+          <div class="point-grid">
+            <label class="span-2">标题<input type="text" name="title" value="{{ p.title }}" required></label>
+            <label>科目<select name="subject_id" class="subject-select">{{ subject_options(p.subject_id) }}</select></label>
+            <label>章节<select name="chapter_id" class="chapter-select"></select></label>
+            <label>小节<select name="section_id" class="section-select"></select></label>
+          </div>
+          <label class="point-content">内容<textarea name="content" rows="4">{{ p.content }}</textarea></label>
+        </article>
+        {% endfor %}
+      </div>
+
+      {% if not points %}
+      <div class="empty small">
+        <span class="empty-icon">{{ icon('sparkle', 24) }}</span>
+        <h3>暂时没有抽取到知识点</h3>
+        <p>可以在左侧补充识别原文后重新抽取，或手动添加一条。</p>
+      </div>
+      {% endif %}
+
+      <div class="review-actions">
+        <a class="btn btn-ghost" href="{{ url_for('knowledge.index') }}">放弃</a>
+        <button class="btn btn-primary" type="submit">{{ icon('check', 17) }} 确认入库</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<template id="pointRowTemplate">
+  <article class="point-row" data-chapter="" data-section="">
+    <header class="point-head">
+      <span class="point-index"></span>
+      <button type="button" class="icon-btn tiny remove-point" title="移除这条">{{ icon('x', 13) }}</button>
+    </header>
+    <div class="point-grid">
+      <label class="span-2">标题<input type="text" name="title" value="" placeholder="知识点标题" required></label>
+      <label>科目<select name="subject_id" class="subject-select">{{ subject_options(None) }}</select></label>
+      <label>章节<select name="chapter_id" class="chapter-select"></select></label>
+      <label>小节<select name="section_id" class="section-select"></select></label>
+    </div>
+    <label class="point-content">内容<textarea name="content" rows="4" placeholder="知识点正文"></textarea></label>
+  </article>
+</template>
+
+<script type="application/json" id="chapterData">{{ chapter_data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/knowledge.js') }}"></script>
+{% endblock %}

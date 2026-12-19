@@ -1,0 +1,28 @@
+# 本地运行数据：数据库、上传资料、备份全部在 data/ 下
+data/
+
+# 本地密钥配置
+config.local.json
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# 编辑器 / 系统残留
+.vscode/
+.idea/
+.trae/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 日志与临时文件
+*.log
+*.tmp
+*.bak
+*.swp

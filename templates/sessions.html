@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}计时记录 · 考研资料库{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('stats.index') }}">学习统计</a>
+  {{ icon('chevron-right', 13) }}
+  <span>计时记录</span>
+</nav>
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">STUDY SESSIONS</p>
+    <h1>计时记录</h1>
+    <p class="page-sub">
+      每次「开始学习 → 结束学习」都会留下科目、备注、起止时间与时长；
+      这些时长同时计入统计页的今日专注、趋势、热力图与科目分布。
+    </p>
+  </div>
+  <div class="page-head-actions">
+    <span class="streak-pill">{{ icon('clock', 16) }} 共 {{ sessions|length }} 次 · {{ total_minutes|minutes }}</span>
+  </div>
+</section>
+
+<section class="panel">
+  <form class="filter-bar" method="get" action="{{ url_for('study.sessions') }}">
+    <div class="field">
+      <label>科目</label>
+      <select name="subject">
+        <option value="">全部科目</option>
+        {% for s in subjects %}
+        <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label>开始日期</label>
+      <input type="date" name="from" value="{{ filters['from'] }}">
+    </div>
+    <div class="field">
+      <label>结束日期</label>
+      <input type="date" name="to" value="{{ filters['to'] }}">
+    </div>
+    <div class="filter-actions">
+      <button class="btn btn-primary btn-sm" type="submit">{{ icon('filter', 14) }} 筛选</button>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('study.sessions') }}">重置</a>
+    </div>
+  </form>
+</section>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>会话明细</h2>
+    <span class="panel-tip">按开始时间倒序</span>
+  </header>
+  {% if sessions %}
+  <div class="session-list">
+    {% for s in sessions %}
+    <div class="session-row">
+      <span class="log-dot" style="--c: {{ s.subject_color or '#8a93a6' }}"></span>
+      <div class="session-main">
+        <b>{{ s.subject_name or '未分类' }}{% if s.note %} · {{ s.note }}{% endif %}</b>
+        <span>
+          {{ s.started_at }} → {{ s.ended_at or '进行中' }}
+          {% if s.material_title %} · 资料：{{ s.material_title }}{% endif %}
+          {% if s.knowledge_title %} · 知识点：{{ s.knowledge_title }}{% endif %}
+        </span>
+      </div>
+      {% if s.material_title %}<span class="session-tag">资料</span>{% endif %}
+      {% if s.knowledge_title %}<span class="session-tag">知识点</span>{% endif %}
+      <span class="session-time">{{ s.started_at[5:16] }}</span>
+      <span class="session-min">{{ s.minutes }}′</span>
+    </div>
+    <details class="session-edit">
+      <summary>补录科目 / 修改记录内容</summary>
+      <form method="post" action="{{ url_for('study.session_update', session_id=s.id) }}">
+        <select name="subject_id">
+          <option value="">未分类</option>
+          {% for sub in subjects %}
+          <option value="{{ sub.id }}" {{ 'selected' if s.subject_id == sub.id }}>{{ sub.name }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="note" value="{{ s.note or '' }}"
+               placeholder="补充这次学习做了什么" maxlength="500">
+        <button class="btn btn-ghost btn-sm" type="submit">保存</button>
+      </form>
+    </details>
+    {% endfor %}
+  </div>
+  {% else %}
+  {{ empty_state('还没有计时记录', '点右下角「开始学习」，结束后会自动写入这里和统计页。', url_for('dashboard.index'), '回到总览', 'clock') }}
+  {% endif %}
+</section>
+{% endblock %}

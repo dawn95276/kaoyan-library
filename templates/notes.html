@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, empty_state %}
+{% block title %}学习笔记 · 考研资料库{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">NOTES</p>
+    <h1>学习笔记</h1>
+    <p class="page-sub">用自己的话写一遍，才是真的记住。支持 Markdown。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-primary" href="{{ url_for('notes.new') }}">{{ icon('plus', 17) }} 新建笔记</a>
+  </div>
+</section>
+
+<section class="panel">
+  <form class="filter-bar" method="get" action="{{ url_for('notes.index') }}">
+    <div class="filter-search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="搜索笔记标题与正文…">
+    </div>
+    <select name="subject" data-autosubmit>
+      <option value="">全部板块</option>
+      {% for s in nav_subjects %}
+        <option value="{{ s.slug }}" {{ 'selected' if filters.subject == s.slug }}>{{ s.name }}</option>
+        {% for c in s.children %}
+        <option value="{{ c.slug }}" {{ 'selected' if filters.subject == c.slug }}>　{{ c.name }}</option>
+        {% endfor %}
+      {% endfor %}
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon('filter', 15) }} 筛选</button>
+  </form>
+
+  {% if notes %}
+  <div class="note-grid wide">
+    {% for n in notes %}
+    <a class="note-card" href="{{ url_for('notes.detail', note_id=n.id) }}">
+      <div class="note-card-top">
+        {% if n.subject_name %}
+        <span class="mat-subject" style="--c: {{ n.subject_color }}"><i></i>{{ n.subject_name }}</span>
+        {% else %}
+        <span class="mat-meta">未分类</span>
+        {% endif %}
+        {% if n.is_pinned %}<span class="fav-dot">{{ icon('star', 13) }}</span>{% endif %}
+        <span class="mat-meta">{{ n.updated_at|dt }}</span>
+      </div>
+      <h3>{{ n.title }}</h3>
+      <p>{{ n.excerpt or '空白笔记' }}</p>
+      {% if n.material_title %}
+      <span class="note-material">{{ icon('file', 13) }} {{ n.material_title }}</span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+    {{ empty_state('还没有笔记', '把今天听懂的一个知识点写下来，哪怕只有三行。', url_for('notes.new'), '写第一篇笔记', 'pen') }}
+  {% endif %}
+</section>
+{% endblock %}

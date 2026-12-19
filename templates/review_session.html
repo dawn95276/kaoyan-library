@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}复习进行中 · 考研资料库{% endblock %}
+
+{% block content %}
+{% set percent = ((done / total * 100)|round|int) if total else 0 %}
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">SESSION</p>
+    <h1>复习进行中</h1>
+    <p class="page-sub">先自己想一遍，再看答案；按真实掌握程度选择，间隔会自动调整。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('review.index') }}">{{ icon('arrow-left', 15) }} 回到错题本</a>
+  </div>
+</section>
+
+{% if card %}
+<section class="panel review-session">
+  <div class="session-progress">
+    <div class="track"><i style="width: {{ 100 if percent > 100 else percent }}%"></i></div>
+    <span>今日进度 {{ done }} / {{ total }}</span>
+  </div>
+
+  <div class="session-meta">
+    {% if card.subject_name %}
+    <span class="mat-subject" style="--c: {{ card.subject_color }}"><i></i>{{ card.subject_name }}</span>
+    {% endif %}
+    {% if card.chapter_name %}<span>{{ card.chapter_name }}</span>{% endif %}
+    <span class="stage-chip">{{ card.stage_label }}</span>
+    <span class="mat-meta">已复习 {{ card.review_count }} 次</span>
+  </div>
+
+  <div class="session-block">
+    <p class="session-label">题干</p>
+    <div class="session-question">{{ card.question }}</div>
+  </div>
+
+  {% if answer_shown %}
+  <div class="session-block">
+    <p class="session-label">答案 / 解析</p>
+    <div class="session-answer">{{ card.answer or '（这道题还没填写答案，可以在错题本里补充）' }}</div>
+  </div>
+  {% if card.reason %}
+  <div class="session-block">
+    <p class="session-label">上次错因</p>
+    <div class="session-reason">{{ card.reason }}</div>
+  </div>
+  {% endif %}
+
+  {% if material or knowledge %}
+  <p class="muted-note">
+    关联：
+    {% if material %}<a class="link-more" href="{{ url_for('materials.detail', mid=material.id) }}">{{ material.title }}</a>{% endif %}
+    {% if knowledge %}<a class="link-more" href="{{ url_for('knowledge.detail', point_id=knowledge.id) }}">{{ knowledge.title }}</a>{% endif %}
+  </p>
+  {% endif %}
+
+  <form class="session-actions" method="post" action="{{ url_for('review.answer') }}" id="answerForm">
+    <input type="hidden" name="card_id" value="{{ card.id }}">
+    <input type="hidden" name="seconds" value="0" id="spentSeconds">
+    {% for key, label in results %}
+    <button class="btn grade-btn grade-{{ key }}" type="submit" name="result" value="{{ key }}">{{ label }}</button>
+    {% endfor %}
+  </form>
+  <p class="muted-note">「会」进入下一阶段，「模糊」同阶段再来一次，「不会」回到 1 天后再复习。</p>
+  {% else %}
+  <div class="session-actions">
+    <a class="btn btn-primary" href="{{ url_for('review.session', show=1) }}">{{ icon('check', 16) }} 显示答案</a>
+    <span class="muted-note">想好之后再看答案，效果更好。</span>
+  </div>
+  {% endif %}
+</section>
+
+{% else %}
+<section class="panel">
+  <div class="session-done">
+    <span class="empty-icon">{{ icon('check', 26) }}</span>
+    <h3>今天的复习过完了</h3>
+    <p>今日已复习 {{ stats.today_reviewed }} 题，用时约 {{ (stats.today_seconds / 60)|round|int }} 分钟。
+       到期的题会按 1 / 2 / 4 / 7 / 15 / 30 天的间隔自动排到后面。</p>
+    <div class="session-done-actions">
+      <a class="btn btn-ghost" href="{{ url_for('review.index') }}">回到错题本</a>
+      <a class="btn btn-primary" href="{{ url_for('review.new_card') }}">{{ icon('plus', 15) }} 再记一道错题</a>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var startedAt = Date.now();
+    var field = document.getElementById("spentSeconds");
+    var form = document.getElementById("answerForm");
+    if (form && field) {
+      form.addEventListener("submit", function () {
+        field.value = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+      });
+    }
+  })();
+</script>
+{% endblock %}

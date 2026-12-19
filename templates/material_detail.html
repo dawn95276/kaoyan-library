@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon, material_card, empty_state, subject_badge %}
+{% block title %}{{ material.title }} · 考研资料库{% endblock %}
+
+{% block content %}
+<nav class="crumbs">
+  <a href="{{ url_for('materials.index') }}">资料库</a>
+  {{ icon('chevron-right', 13) }}
+  {% if parent %}
+    <a href="{{ url_for('subjects.index', slug=parent.slug) }}">{{ parent.short_name }}</a>
+    {{ icon('chevron-right', 13) }}
+  {% endif %}
+  <a href="{{ url_for('subjects.index', slug=subject.slug) }}">{{ subject.name }}</a>
+  {{ icon('chevron-right', 13) }}
+  <span>{{ material.title }}</span>
+</nav>
+
+<section class="detail-head">
+  <div class="detail-title">
+    <span class="file-chip kind-{{ material.kind }}">{{ material.kind|kind_label }}</span>
+    <h1>{{ material.title }}</h1>
+    <div class="detail-meta">
+      <span class="mat-subject" style="--c: {{ subject.color }}"><i></i>{{ subject.name }}</span>
+      <span>{{ material.category }}</span>
+      {% if material.file_size %}<span>{{ material.file_size|size }}</span>{% endif %}
+      <span>上传于 {{ material.created_at|dt }}</span>
+      <span>{{ material.view_count }} 次查看</span>
+      {% if material_tags %}<span>{{ material_tags|length }} 个标签</span>{% endif %}
+    </div>
+  </div>
+  <div class="detail-actions">
+    <form action="{{ url_for('materials.favorite', mid=material.id) }}" method="post">
+      <button class="btn btn-ghost {{ 'is-fav' if material.is_favorite }}" type="submit">
+        {{ icon('star', 16) }} {{ '已收藏' if material.is_favorite else '收藏' }}
+      </button>
+    </form>
+    <a class="btn btn-ghost" href="{{ url_for('notes.new', subject_id=subject.id, material_id=material.id) }}">
+      {{ icon('pen', 16) }} 写笔记
+    </a>
+    {% if material.file_path %}
+    <form action="{{ url_for('materials.open_local', mid=material.id) }}" method="post">
+      <button class="btn btn-ghost" type="submit">{{ icon('external', 16) }} 本机打开</button>
+    </form>
+    <a class="btn btn-primary" href="{{ url_for('materials.download', mid=material.id) }}">
+      {{ icon('download', 16) }} 下载
+    </a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="detail-layout">
+  <section class="preview-panel">
+    {% if material.file_path and material.kind == 'pdf' %}
+      <iframe class="preview-frame" src="{{ url_for('materials.raw', mid=material.id) }}" title="{{ material.title }}"></iframe>
+      <p class="preview-hint">若浏览器没有显示，可 <a href="{{ url_for('materials.raw', mid=material.id) }}" target="_blank">新窗口打开</a> 或下载后用本地阅读器。</p>
+
+    {% elif material.file_path and material.kind == 'image' %}
+      <div class="preview-image">
+        <img src="{{ url_for('materials.raw', mid=material.id) }}" alt="{{ material.title }}">
+      </div>
+
+    {% elif material.file_path and material.kind == 'video' %}
+      <div class="preview-media">
+        <video controls preload="metadata" src="{{ url_for('materials.raw', mid=material.id) }}"></video>
+      </div>
+
+    {% elif material.file_path and material.kind == 'audio' %}
+      <div class="preview-media audio">
+        <div class="audio-art">{{ icon('play', 30) }}</div>
+        <audio controls src="{{ url_for('materials.raw', mid=material.id) }}"></audio>
+      </div>
+
+    {% elif material.kind == 'note' %}
+      <article class="doc-body">
+        {% if material.content_text %}
+          {{ material.content_text|md }}
+        {% else %}
+          {{ empty_state('内容为空', '这份资料只有说明，没有正文。', None, None, 'file') }}
+        {% endif %}
+      </article>
+
+    {% elif text_preview %}
+      <article class="doc-body">
+        {% if text_is_md %}
+          {{ text_preview|md }}
+        {% else %}
+          <pre class="text-preview">{{ text_preview }}</pre>
+        {% endif %}
+        {% if text_truncated %}<p class="preview-hint">文本较大，仅预览前 30 万字，完整内容请下载。</p>{% endif %}
+      </article>
+
+    {% else %}
+      <div class="preview-fallback">
+        <span class="fallback-ico">{{ icon('file', 34) }}</span>
+        <h3>这种格式无法直接在浏览器预览</h3>
+        <p>{{ material.file_name or '文本资料' }} · {{ material.file_size|size }}</p>
+        <div class="fallback-actions">
+          <form action="{{ url_for('materials.open_local', mid=material.id) }}" method="post">
+            <button class="btn btn-primary" type="submit">{{ icon('external', 16) }} 用本机程序打开</button>
+          </form>
+          <a class="btn btn-ghost" href="{{ url_for('materials.download', mid=material.id) }}">{{ icon('download', 16) }} 下载</a>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+
+  <aside class="detail-side">
+    <section class="panel tight">
+      <header class="panel-head"><h2>学习进度</h2><span class="status-pill {{ material.status }}">{{ material.status|status_label }}</span></header>
+      <div class="progress-track"><i style="width: {{ material.progress }}%"></i></div>
+      <p class="progress-num">{{ material.progress }}%</p>
+      <div class="status-switch">
+        {% for key, label in status_labels.items() %}
+        <form action="{{ url_for('materials.status', mid=material.id) }}" method="post">
+          <input type="hidden" name="status" value="{{ key }}">
+          <button class="chip-btn {{ 'is-on' if material.status == key }}" type="submit">{{ label }}</button>
+        </form>
+        {% endfor %}
+      </div>
+      <form class="progress-form" action="{{ url_for('materials.status', mid=material.id) }}" method="post">
+        <input type="hidden" name="status" value="{{ 'done' if material.progress == 100 else 'learning' }}">
+        <input type="range" name="progress" min="0" max="100" step="5" value="{{ material.progress }}"
+               oninput="this.nextElementSibling.textContent = this.value + '%'">
+        <span class="range-label">{{ material.progress }}%</span>
+        <button class="btn btn-ghost btn-sm" type="submit">保存进度</button>
+      </form>
+    </section>
+
+    <section class="panel tight">
+      <header class="panel-head"><h2>资料信息</h2></header>
+      {% if material.description %}<p class="detail-desc">{{ material.description }}</p>{% endif %}
+      <dl class="meta-list">
+        <div><dt>板块</dt><dd>{{ subject.name }}</dd></div>
+        <div><dt>类型</dt><dd>{{ material.category }}</dd></div>
+        <div><dt>文件</dt><dd class="ellipsis">{{ material.file_name or '文本 / Markdown 内容' }}</dd></div>
+        <div><dt>大小</dt><dd>{{ material.file_size|size if material.file_size else '—' }}</dd></div>
+        <div><dt>最近查看</dt><dd>{{ material.last_viewed_at|dt or '—' }}</dd></div>
+      </dl>
+      {% if material_tags %}
+      <div class="tag-row big">
+        {% for tag in material_tags %}
+        <a class="tag" href="{{ url_for('materials.index', tag=tag) }}">{{ tag }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="panel tight">
+      <header class="panel-head">
+        <h2>关联知识点</h2>
+        {% if material.kind == 'pdf' %}
+        <a class="link-more" href="{{ url_for('knowledge.pdf_import_page', material_id=material.id) }}">{{ icon('plus', 14) }} PDF 导入</a>
+        {% else %}
+        <a class="link-more" href="{{ url_for('knowledge.import_page', material_id=material.id) }}">{{ icon('plus', 14) }} 导入</a>
+        {% endif %}
+      </header>
+      {% if knowledge_points %}
+      <ul class="mini-note-list">
+        {% for k in knowledge_points %}
+        <li>
+          <a href="{{ url_for('knowledge.index', q=k.title) }}">{{ k.title }}</a>
+          <span>{% if k.chapter_name %}{{ k.chapter_name }}{% if k.section_name %} / {{ k.section_name }}{% endif %}{% else %}未归类{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted-note">还没有关联知识点。拍下或拆出一页重点，识别后确认入库即可在这里看到。</p>
+      {% endif %}
+    </section>
+
+    <section class="panel tight">
+      <header class="panel-head">
+        <h2>相关笔记</h2>
+        <a class="link-more" href="{{ url_for('notes.new', subject_id=subject.id, material_id=material.id) }}">{{ icon('plus', 14) }} 添加</a>
+      </header>
+      {% if notes_for_material %}
+      <ul class="mini-note-list">
+        {% for n in notes_for_material %}
+        <li><a href="{{ url_for('notes.detail', note_id=n.id) }}">{{ n.title }}</a><span>{{ n.updated_at|dt }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted-note">还没有关联笔记，学完这段不妨写两句总结。</p>
+      {% endif %}
+    </section>
+
+    <details class="panel tight edit-panel">
+      <summary>{{ icon('gear', 15) }} 编辑资料信息</summary>
+      <form class="stack-form" action="{{ url_for('materials.edit', mid=material.id) }}" method="post">
+        <label>标题<input type="text" name="title" value="{{ material.title }}" required></label>
+        <label>所属板块
+          <select name="subject_id">
+            {% for s in nav_subjects %}
+              {% if s.children %}
+                <optgroup label="{{ s.name }}">
+                  <option value="{{ s.id }}" {{ 'selected' if material.subject_id == s.id }}>{{ s.short_name }} · 全部</option>
+                  {% for c in s.children %}
+                  <option value="{{ c.id }}" {{ 'selected' if material.subject_id == c.id }}>{{ c.name }}</option>
+                  {% endfor %}
+                </optgroup>
+              {% else %}
+                <option value="{{ s.id }}" {{ 'selected' if material.subject_id == s.id }}>{{ s.name }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+        </label>
+        <label>资料类型
+          <select name="category">
+            {% for cat in categories %}
+            <option value="{{ cat }}" {{ 'selected' if material.category == cat }}>{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>状态
+          <select name="status">
+            {% for key, label in status_labels.items() %}
+            <option value="{{ key }}" {{ 'selected' if material.status == key }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>进度 <input type="number" name="progress" min="0" max="100" value="{{ material.progress }}"></label>
+        <label>标签<input type="text" name="tags" value="{{ material_tags|join(', ') }}"></label>
+        <label>说明<textarea name="description" rows="3">{{ material.description or '' }}</textarea></label>
+        <button class="btn btn-primary btn-sm" type="submit">保存修改</button>
+      </form>
+    </details>
+
+    <form action="{{ url_for('materials.delete', mid=material.id) }}" method="post"
+          onsubmit="return confirm('确定删除这份资料吗？文件会一并从磁盘删除，无法恢复。');">
+      <button class="danger-link" type="submit">{{ icon('trash', 15) }} 删除这份资料</button>
+    </form>
+  </aside>
+</div>
+
+{% if related %}
+<div class="section-head"><h2>同板块的其他资料</h2></div>
+<div class="mat-grid">
+  {% for m in related %}{{ material_card(m, False) }}{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
