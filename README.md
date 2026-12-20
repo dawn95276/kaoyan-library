@@ -8,21 +8,36 @@
 # 首次运行安装依赖
 python -m pip install -r requirements.txt
 
-# 启动
-python app.py
+# 日常使用：双击 启动考研资料库.bat（或在终端执行同名脚本）
+# 调试：带控制台输出的启动方式
+python app.py --console
 ```
 
-也可以直接双击 `启动考研资料库.bat`。浏览器会自动打开 <http://127.0.0.1:5000>。
+- `启动考研资料库.bat` 用 `pythonw` 在后台拉起服务，脚本本身立即退出，不会留下黑窗口；日志写在 `logs/server.log`（超过 2MB 自动滚动为 `server.log.1`）。
+- 浏览器会自动打开 <http://127.0.0.1:5000>；端口已被占用时不会重复启动，只把浏览器指向正在运行的实例。
+- 可选参数与环境变量：`--port 5000` / `--no-browser`、`KAOYAN_PORT`、`KAOYAN_NO_BROWSER=1`。
+
+### 关闭网页后自动退出
+
+为了不在后台常驻，服务会盯着浏览器页签：
+
+- 每个页签每 10 秒发一次心跳，关闭页签时再用 `sendBeacon` 通知一次；
+- 所有页签都关闭、并且超过「超时秒数」（默认 60 秒）没有心跳，服务自行退出并释放端口；
+- 多个页签同时打开时以仍在心跳的页签为准，任一存活都不会退出；页签被强制结束（没发关闭通知）时，20 秒无心跳即视为已关闭；
+- 在「设置 → 运行与退出」里可以关掉这个行为或调整秒数；关掉后与旧版本一致，需要手动结束进程；
+- 退出前会正常关闭 SQLite 连接；进行中的学习计时会话保存在数据库里，下次启动仍会显示待结算提示。
 
 ## 目录结构
 
 ```
-app.py                     # 启动入口（只负责拉起应用）
+app.py                     # 启动入口：无窗口启动、--console 调试、自动退出
+启动考研资料库.bat           # 双击启动（pythonw 后台运行，不留黑窗口）
 kaoyan/
   __init__.py              # 应用工厂：蓝图注册、过滤器、全局上下文、错误页
   config.py                # 路径、科目与章节种子、分类常量
   db.py                    # SQLite 连接、建表、首次初始化
   migrations.py            # 启动时自动补齐字段，改动前备份数据库
+  runtime.py               # 进程级运行环境：日志、唤起浏览器、页面关闭后自动退出
   utils.py                 # 文件识别、格式化、轻量 Markdown 渲染
   local_config.py          # 本地密钥配置（config.local.json）读写
   blueprints/              # 按功能拆分的路由
@@ -36,10 +51,11 @@ kaoyan/
     tasks.py               # 待办任务
     study.py               # 手动记录时长 + 学习计时器
     stats.py               # 统计与热力图
-    settings.py            # 设置、备份导出
-    api.py                 # 标签联想等轻量接口
+    settings.py            # 设置、备份导出、运行与退出开关
+    api.py                 # 标签联想、快捷统计、页面心跳
   services/                # 业务服务层（可被多个蓝图复用）
     subjects.py            # 科目树、设置、按科目聚合
+    presence.py            # 标签页在线状态（关闭网页后自动退出用）
     materials.py           # 资料查询、标签、文件落盘
     study.py               # 时长、连续打卡、倒计时、热力图
     study_timer.py         # 服务端学习计时器与会话查询
@@ -55,6 +71,7 @@ templates/                 # Jinja 页面模板
 static/css/style.css       # 全部视觉样式（明暗主题）
 static/js/                 # 上传抽屉、主题、知识点联动
 data/                      # 运行后生成：kaoyan.db + uploads/ + backups/
+logs/                      # 运行后生成：server.log（不纳入版本管理）
 ```
 
 ## 功能

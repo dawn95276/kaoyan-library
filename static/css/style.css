@@ -1761,5 +1761,30 @@ a.tag:hover { background: var(--primary-soft); color: var(--primary); }
   .review-item-actions { margin-left: 0; width: 100%; }
 }
 
+/* ==========================================================================
+   设置：运行与退出开关
+   ========================================================================== */
+.stack-form label.switch-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.stack-form label.switch-row > span { font-size: 12.5px; color: var(--text); }
+.stack-form label.switch-row input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 
 

@@ -259,4 +259,55 @@
       }
     });
   }
+
+  /* ------------------------------------------- 页面心跳（关闭网页后自动退出） */
+  /* 每个标签页有自己的 id 并定期上报；页面关闭时用 sendBeacon 通知一次。
+     服务端只要还有一个标签页在心跳就不会退出，全部关闭后按设置的秒数自动退出。 */
+  (function () {
+    if (!window.fetch || !window.sessionStorage) return;
+    var KEY = "kaoyanTabId";
+    var tabId = sessionStorage.getItem(KEY);
+    if (!tabId) {
+      tabId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      sessionStorage.setItem(KEY, tabId);
+    }
+    var alive = true;
+
+    function ping() {
+      if (!alive) return;
+      fetch("/api/presence/ping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tab: tabId }),
+        cache: "no-store",
+        keepalive: true
+      }).catch(function () {});
+    }
+
+    function leave(event) {
+      // 进 bfcache 不算关闭，靠心跳超时兜底
+      if (!alive || (event && event.persisted)) return;
+      alive = false;
+      var body = JSON.stringify({ tab: tabId });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/presence/leave",
+          new Blob([body], { type: "application/json" }));
+      } else {
+        fetch("/api/presence/leave", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: body,
+          keepalive: true
+        }).catch(function () {});
+      }
+    }
+
+    ping();
+    window.setInterval(ping, 10000);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("beforeunload", leave);
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) { alive = true; ping(); }
+    });
+  })();
 })();

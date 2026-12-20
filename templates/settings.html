@@ -44,6 +44,19 @@
         {{ icon('target', 15) }} 管理考试方案与科目
       </a>
 
+      <div class="form-divider">运行与退出</div>
+      <label class="switch-row">
+        <span>关闭网页后自动退出</span>
+        <input type="checkbox" name="auto_exit_enabled" value="1"
+               {{ 'checked' if settings.auto_exit_enabled != '0' }}>
+      </label>
+      <p class="field-hint">开启后，浏览器页签全部关闭并超过下面的秒数没有心跳，后台服务会自行退出并释放端口；再次双击启动脚本即可继续。</p>
+      <label>无心跳多少秒后退出
+        <input type="number" name="auto_exit_seconds" min="5" max="3600" step="5"
+               value="{{ settings.auto_exit_seconds or 60 }}">
+      </label>
+      <p class="field-hint">多个标签页同时打开时，以仍在心跳的标签页为准，不会误退；学习计时中的会话保存在数据库里，重启后仍能看到待结算提示。</p>
+
       <div class="form-divider">知识点图片识别</div>
       <label>识别后端
         <select name="ocr_provider" id="ocrProvider">

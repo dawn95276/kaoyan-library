@@ -1,17 +1,19 @@
 @echo off
 cd /d "%~dp0"
-title Kaoyan Library
+rem Start the server in background with pythonw: no console window is left open.
+rem The batch file exits immediately; logs go to logs\server.log
+rem The server exits automatically after the last browser tab is closed.
+rem For debugging with a console: python app.py --console
 
-echo.
-echo   ============================================
-echo       Kaoyan Library - Local Server
-echo       URL: http://127.0.0.1:5000
-echo       Close this window to stop the server
-echo   ============================================
-echo.
+where pythonw >nul 2>nul
+if not errorlevel 1 (
+  start "" pythonw "%~dp0app.py"
+  exit /b 0
+)
 
 where python >nul 2>nul
 if errorlevel 1 (
+  echo.
   echo   [ERROR] Python was not found in PATH.
   echo   Please install Python 3.10+ and enable "Add python.exe to PATH".
   echo.
@@ -19,12 +21,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-python app.py
-if errorlevel 1 (
-  echo.
-  echo   [ERROR] Failed to start the server.
-  echo   Try: python -m pip install -r requirements.txt
-  echo   Then run this file again.
-  echo.
-  pause
-)
+echo   [WARN] pythonw.exe not found, falling back to python ^(a minimized window may appear^).
+start "" /min python "%~dp0app.py"
+exit /b 0

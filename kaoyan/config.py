@@ -8,6 +8,11 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 DB_PATH = os.path.join(DATA_DIR, "kaoyan.db")
+LOGS_DIR = os.path.join(BASE_DIR, "logs")
+
+# 无窗口运行时的退出策略：页面全部关闭后，超过该秒数没有心跳就退出服务
+AUTO_EXIT_TAB_TTL = 20      # 单个标签页超过这么久没心跳，视为已关闭
+AUTO_EXIT_POLL = 2          # 服务端检查间隔（秒）
 
 SECRET_KEY = "kaoyan-local-only"
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024 * 1024  # 单次上传上限 4GB
@@ -121,6 +126,8 @@ DEFAULT_SETTINGS = {
     "theme": "light",
     "school": "目标院校",
     "scheme": "11408",
+    "auto_exit_enabled": "1",     # 关闭网页后自动退出
+    "auto_exit_seconds": "60",    # 无心跳多少秒后退出
 }
 
 # 预设方案之外的科目：切换方案时按需创建，不影响已有数据

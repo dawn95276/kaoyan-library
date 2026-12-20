@@ -46,6 +46,9 @@ def index():
             "exam_date": request.form.get("exam_date", "").strip(),
             "daily_goal": request.form.get("daily_goal", type=int) or 180,
             "theme": request.form.get("theme", "light"),
+            # 复选框不勾选时表单里没有该字段，按关闭处理
+            "auto_exit_enabled": "1" if request.form.get("auto_exit_enabled") else "0",
+            "auto_exit_seconds": min(3600, max(5, request.form.get("auto_exit_seconds", type=int) or 60)),
         })
         _save_ocr_settings()
         flash("设置已保存", "success")
