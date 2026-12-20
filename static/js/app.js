@@ -89,41 +89,84 @@
   });
 
   /* -------------------------------------------------------- 拖拽上传文件 */
-  var dropzone = document.getElementById("dropzone");
-  var fileInput = document.getElementById("fileInput");
-  var filePicked = document.getElementById("filePicked");
+  /* 所有 .dropzone 共用一套逻辑：拖入高亮 → drop 时把文件写进表单里的 file
+     input 并派发 change，提交仍走原生表单，行为与点选文件完全一致。
+     注意：drop / dragover 必须 preventDefault，否则浏览器不派发 drop。 */
+  function initDropzone(zone) {
+    var input = zone.querySelector('input[type="file"]');
+    if (!input) return;
+    var picked = zone.querySelector(".file-picked");
+    var depth = 0;
 
-  function describeFiles(files) {
-    if (!files || !files.length) { filePicked.textContent = ""; return; }
-    if (files.length === 1) {
-      filePicked.textContent = "已选择：" + files[0].name;
-    } else {
-      filePicked.textContent = "已选择 " + files.length + " 个文件，将批量创建资料";
+    function showPicked(files) {
+      if (!picked) return;
+      if (!files || !files.length) { picked.textContent = ""; return; }
+      if (files.length === 1) {
+        picked.textContent = "已选择：" + files[0].name;
+      } else {
+        picked.textContent = input.multiple
+          ? "已选择 " + files.length + " 个文件，将批量创建资料"
+          : "已选择 " + files.length + " 个文件，只会用到第一个";
+      }
     }
+
+    function hasFiles(event) {
+      var types = event.dataTransfer && event.dataTransfer.types;
+      if (!types) return false;
+      for (var i = 0; i < types.length; i++) {
+        if (types[i] === "Files") return true;
+      }
+      return false;
+    }
+
+    function highlight(on) {
+      if (on) { zone.classList.add("is-drag"); } else { zone.classList.remove("is-drag"); }
+    }
+
+    zone.addEventListener("dragenter", function (event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth += 1;
+      highlight(true);
+    });
+
+    zone.addEventListener("dragover", function (event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      highlight(true);
+    });
+
+    zone.addEventListener("dragleave", function (event) {
+      event.preventDefault();
+      /* 在子元素之间移动也会触发 dragleave，用计数器避免高亮闪烁 */
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) highlight(false);
+    });
+
+    zone.addEventListener("drop", function (event) {
+      /* 阻止默认：否则浏览器会把文件当成「打开文件」，并把我们的接管作废 */
+      event.preventDefault();
+      depth = 0;
+      highlight(false);
+      var files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) return;
+      try {
+        input.files = files;
+      } catch (error) {
+        /* 个别浏览器不允许直接赋值 FileList，用 DataTransfer 中转 */
+        var transfer = new DataTransfer();
+        Array.prototype.forEach.call(files, function (file) { transfer.items.add(file); });
+        input.files = transfer.files;
+      }
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      showPicked(input.files);
+    });
+
+    input.addEventListener("change", function () { showPicked(input.files); });
   }
 
-  if (fileInput) {
-    fileInput.addEventListener("change", function () { describeFiles(fileInput.files); });
-  }
-  if (dropzone) {
-    ["dragenter", "dragover"].forEach(function (name) {
-      dropzone.addEventListener(name, function (event) {
-        event.preventDefault();
-        dropzone.classList.add("is-drag");
-      });
-    });
-    ["dragleave", "drop"].forEach(function (name) {
-      dropzone.addEventListener(name, function (event) {
-        event.preventDefault();
-        dropzone.classList.remove("is-drag");
-      });
-    });
-    dropzone.addEventListener("drop", function (event) {
-      if (!fileInput || !event.dataTransfer) return;
-      fileInput.files = event.dataTransfer.files;
-      describeFiles(event.dataTransfer.files);
-    });
-  }
+  Array.prototype.forEach.call(document.querySelectorAll(".dropzone"), initDropzone);
 
   /* ------------------------------------------------------------ 提交反馈 */
   var uploadForm = document.getElementById("uploadForm");
@@ -147,31 +190,6 @@
     var close = toast.querySelector("[data-toast-close]");
     if (close) close.addEventListener("click", function () { dismissToast(toast); });
     setTimeout(function () { dismissToast(toast); }, 4200);
-  });
-
-  /* ------------------------------------------------ 图片导入：选择反馈 */
-  Array.prototype.forEach.call(document.querySelectorAll(".dropzone"), function (zone) {
-    var input = zone.querySelector('input[type="file"]');
-    var picked = zone.querySelector(".file-picked");
-    if (!input || !picked) return;
-    input.addEventListener("change", function () {
-      if (!input.files || !input.files.length) { picked.textContent = ""; return; }
-      picked.textContent = input.files.length === 1
-        ? "已选择：" + input.files[0].name
-        : "已选择 " + input.files.length + " 个文件";
-    });
-    ["dragenter", "dragover"].forEach(function (name) {
-      zone.addEventListener(name, function (event) {
-        event.preventDefault();
-        zone.classList.add("is-drag");
-      });
-    });
-    ["dragleave", "drop"].forEach(function (name) {
-      zone.addEventListener(name, function (event) {
-        event.preventDefault();
-        zone.classList.remove("is-drag");
-      });
-    });
   });
 
   var scanForm = document.getElementById("scanForm");
