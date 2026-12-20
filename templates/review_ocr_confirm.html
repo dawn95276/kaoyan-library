@@ -119,6 +119,15 @@
             <span class="point-basis" title="{{ point.basis }}">{{ point.basis|truncate(36, True) }}</span>
             {% endif %}
           </div>
+          <div class="point-row-head">
+            <span class="point-row-index">{{ loop.index }}</span>
+            {% if point.unclassified %}
+            <span class="confidence-badge is-low">{{ icon('sparkle', 11) }} 待归类</span>
+            {% endif %}
+            {% if point.match_basis %}
+            <span class="point-basis" title="{{ point.match_basis }}">{{ point.match_basis|truncate(40, True) }}</span>
+            {% endif %}
+          </div>
           <input type="text" name="point_title" value="{{ point.title }}" placeholder="知识点标题">
           <textarea name="point_content" rows="2" placeholder="一句话说明">{{ point.content }}</textarea>
           <div class="point-row-meta">
@@ -129,8 +138,13 @@
               {% endfor %}
             </select>
             <select name="point_chapter_id" id="pChapter{{ loop.index }}"
-                    data-keep="{{ point.chapter_id or '' }}">
+                    data-keep="{{ point.chapter_id or '' }}"
+                    data-section-target="pSection{{ loop.index }}">
               <option value="">不指定章节</option>
+            </select>
+            <select name="point_section_id" id="pSection{{ loop.index }}"
+                    data-keep="{{ point.section_id or '' }}">
+              <option value="">不指定节</option>
             </select>
           </div>
         </div>
@@ -212,6 +226,21 @@
       chapterSelect.innerHTML = html;
     }
 
+    function fillSections(chapterSelect, sectionSelect, keep) {
+      if (!chapterSelect || !sectionSelect) return;
+      var chapterId = chapterSelect.value;
+      var html = '<option value="">' + (chapterId ? "不指定节" : "先选章节") + "</option>";
+      if (chapterId) {
+        chapters.forEach(function (item) {
+          if (String(item.parent_id) !== String(chapterId)) return;
+          html += '<option value="' + item.id + '"' +
+            (String(keep) === String(item.id) ? " selected" : "") + ">" +
+            item.name.replace(/</g, "&lt;") + "</option>";
+        });
+      }
+      sectionSelect.innerHTML = html;
+    }
+
     // 错题本身的科目 → 章节联动
     var subject = document.getElementById("cardSubject");
     var chapter = document.getElementById("cardChapter");
@@ -220,14 +249,24 @@
       subject.addEventListener("change", function () { fill(subject, chapter, ""); });
     }
 
-    // 候选知识点：每一行各自联动
+    // 候选知识点：每一行各自联动（科目 → 章 → 节）
     Array.prototype.forEach.call(
       document.querySelectorAll("[data-chapter-target]"), function (select) {
         var target = document.getElementById(select.getAttribute("data-chapter-target"));
         if (!target) return;
+        var sectionTarget = target.getAttribute("data-section-target");
+        var sectionSelect = sectionTarget ? document.getElementById(sectionTarget) : null;
         var keep = target.getAttribute("data-keep") || "";
+        var keepSection = sectionSelect ? (sectionSelect.getAttribute("data-keep") || "") : "";
         fill(select, target, keep);
-        select.addEventListener("change", function () { fill(select, target, ""); });
+        fillSections(target, sectionSelect, keepSection);
+        select.addEventListener("change", function () {
+          fill(select, target, "");
+          fillSections(target, sectionSelect, "");
+        });
+        target.addEventListener("change", function () {
+          fillSections(target, sectionSelect, "");
+        });
       });
 
     // 「提取知识点」勾选时显示 / 折叠候选区

@@ -134,6 +134,9 @@
         <article class="point-row" data-chapter="{{ p.chapter_id or '' }}" data-section="{{ p.section_id or '' }}">
           <header class="point-head">
             <span class="point-index">{{ loop.index }}</span>
+            {% if p.unclassified %}
+            <span class="confidence-badge is-low">{{ icon('sparkle', 11) }} 待归类</span>
+            {% endif %}
             {% if p.confidence == 'low' %}
             <span class="confidence-badge is-low">{{ icon('sparkle', 11) }} 低置信，请核对</span>
             {% elif p.confidence == 'high' %}
@@ -142,6 +145,7 @@
             {% if p.score %}<span class="suggest-badge">{{ icon('sparkle', 12) }} 自动建议</span>{% endif %}
             <button type="button" class="icon-btn tiny remove-point" title="移除这条">{{ icon('x', 13) }}</button>
           </header>
+          {% if p.match_basis %}<p class="point-basis-line">归类：{{ p.match_basis }}</p>{% endif %}
           {% if p.basis %}<p class="point-basis-line">依据：{{ p.basis }}</p>{% endif %}
           <div class="point-grid">
             <label class="span-2">标题<input type="text" name="title" value="{{ p.title }}" required></label>

@@ -13,7 +13,7 @@ import shutil
 import sqlite3
 from datetime import datetime
 
-from .config import DATA_DIR, DB_PATH
+from .config import CHAPTER_SEED, CHAPTER_SEED_VERSION, DATA_DIR, DB_PATH, MATH2_EXCLUDE
 
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 SCHEMA_VERSION = "6"
@@ -191,6 +191,66 @@ def list_backups():
     return items
 
 
+def _chapter_seed_version(conn):
+    row = conn.execute(
+        "SELECT value FROM settings WHERE key = 'chapter_seed_version'").fetchone()
+    return row[0] if row else ""
+
+
+def _insert_chapter(conn, subject_id, parent_id, chapter, order):
+    cursor = conn.execute(
+        "INSERT INTO chapters (subject_id, parent_id, name, keywords, sort_order) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (subject_id, parent_id, chapter["name"], chapter.get("keywords", ""), order))
+    return cursor.lastrowid
+
+
+def _rebuild_math_chapters(conn):
+    """按《复习全书》目录重建数学（一）的「章 → 节」，其他科目不受影响。
+
+    旧章节上挂着的知识点不删，只清空归类字段，避免破坏已有数据。
+    """
+    subject = conn.execute("SELECT id FROM subjects WHERE slug = 'math'").fetchone()
+    if not subject:
+        return False
+    subject_id = subject[0]
+    conn.execute("UPDATE knowledge_points SET chapter_id = NULL, section_id = NULL "
+                 "WHERE subject_id = ?", (subject_id,))
+    conn.execute("DELETE FROM chapters WHERE subject_id = ?", (subject_id,))
+    for order, chapter in enumerate(CHAPTER_SEED.get("math") or [], 1):
+        chapter_id = _insert_chapter(conn, subject_id, None, chapter, order)
+        for section_order, section in enumerate(chapter.get("sections") or [], 1):
+            _insert_chapter(conn, subject_id, chapter_id, section, section_order)
+    _rebuild_math2_chapters(conn, subject_id)
+    return True
+
+
+def _rebuild_math2_chapters(conn, source_id):
+    """数学二若已创建，按新的数学一章节树重新克隆（跳过概率论）。"""
+    target = conn.execute("SELECT id FROM subjects WHERE slug = 'math2'").fetchone()
+    if not target:
+        return 0
+    target_id = target[0]
+    conn.execute("UPDATE knowledge_points SET chapter_id = NULL, section_id = NULL "
+                 "WHERE subject_id = ?", (target_id,))
+    conn.execute("DELETE FROM chapters WHERE subject_id = ?", (target_id,))
+    exclude = set(MATH2_EXCLUDE)
+    rows = conn.execute("SELECT * FROM chapters WHERE subject_id = ? AND parent_id IS NULL "
+                        "ORDER BY sort_order, id", (source_id,)).fetchall()
+    order = 0
+    for chapter in rows:
+        if chapter["name"] in exclude:
+            continue
+        order += 1
+        chapter_id = _insert_chapter(conn, target_id, None, dict(chapter), order)
+        sections = conn.execute(
+            "SELECT * FROM chapters WHERE parent_id = ? ORDER BY sort_order, id",
+            (chapter["id"],)).fetchall()
+        for section_order, section in enumerate(sections, 1):
+            _insert_chapter(conn, target_id, chapter_id, dict(section), section_order)
+    return order
+
+
 def run_migrations():
     """返回本次执行的变更说明列表；无变化时返回空列表且不做备份。"""
     if not os.path.exists(DB_PATH):
@@ -212,10 +272,12 @@ def run_migrations():
     # 旧版本内置过真实姓名 / 院校，统一替换为中性占位
     name_needs_reset = _is_legacy_value(settings.get("user_name"), LEGACY_USER_NAME_SHA256)
     school_needs_reset = _is_legacy_value(settings.get("school"), LEGACY_SCHOOL_SHA256)
+    chapters_stale = settings.get("chapter_seed_version") != CHAPTER_SEED_VERSION
 
     if (not pending and not pending_tables and not pending_indexes
             and not date_needs_update and not school_missing
-            and not scheme_missing and not name_needs_reset and not school_needs_reset):
+            and not scheme_missing and not name_needs_reset and not school_needs_reset
+            and not chapters_stale):
         conn.close()
         return []
 
@@ -244,6 +306,10 @@ def run_migrations():
         conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('school', '目标院校')")
     if scheme_missing:
         conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('scheme', '11408')")
+    if chapters_stale:
+        _rebuild_math_chapters(conn)
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) "
+                     "VALUES ('chapter_seed_version', ?)", (CHAPTER_SEED_VERSION,))
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
     conn.commit()
     conn.close()

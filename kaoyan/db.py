@@ -6,8 +6,8 @@ import sqlite3
 
 from flask import g
 
-from .config import (CHAPTER_SEED, DATA_DIR, DB_PATH, DEFAULT_SETTINGS,
-                     SUBJECT_SEED, UPLOAD_DIR)
+from .config import (CHAPTER_SEED, CHAPTER_SEED_VERSION, DATA_DIR, DB_PATH,
+                     DEFAULT_SETTINGS, SUBJECT_SEED, UPLOAD_DIR)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS subjects (
@@ -253,6 +253,9 @@ def init_db():
                         (subject_id, cursor.lastrowid, section["name"],
                          section.get("keywords", ""), section_order),
                     )
+        connection.execute(
+            "INSERT OR IGNORE INTO settings (key, value) VALUES ('chapter_seed_version', ?)",
+            (CHAPTER_SEED_VERSION,))
 
     connection.commit()
     connection.close()

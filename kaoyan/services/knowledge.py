@@ -24,23 +24,37 @@ def chapter_options():
             for row in chapter_rows()]
 
 
-def _score(text, keywords):
-    total = 0
+def _match(text, keywords):
+    """关键词命中统计：返回 (加权得分, 命中的关键词列表)。"""
+    total, hits = 0, []
     for keyword in re.split(r"[,，、\s]+", keywords or ""):
         keyword = keyword.strip()
-        if len(keyword) >= 2:
-            total += text.count(keyword) * max(2, len(keyword))
-    return total
+        if len(keyword) < 2:
+            continue
+        count = text.count(keyword)
+        if not count:
+            continue
+        total += count * max(2, len(keyword))
+        hits.append(keyword)
+    return total, hits
+
+
+def _blank_suggestion(subject_id, basis="没有命中章节关键词，待归类"):
+    return {"subject_id": subject_id, "chapter_id": None, "section_id": None, "score": 0,
+            "basis": basis, "chapter_name": "", "section_name": "", "unclassified": True}
 
 
 def classify(text, subject_id=None):
-    """按关键词为文本打分，给出 科目 / 章节 / 小节 建议。"""
-    if not text:
-        return {"subject_id": subject_id, "chapter_id": None, "section_id": None, "score": 0}
+    """按关键词为文本打分，给出 科目 / 章 / 节 建议与匹配依据。
 
-    candidates = []
+    命中节时同时带上所属章；只命中章（没命中任何节）时落章并标为「待归类」。
+    """
+    if not text:
+        return _blank_suggestion(subject_id, "")
+
     if subject_id:
         subject = get_subject_by_id(subject_id)
+        candidates = []
         if subject:
             candidates = [subject["id"]] + [c["id"] for c in children_of(subject["id"])]
     else:
@@ -50,24 +64,34 @@ def classify(text, subject_id=None):
     rows = [row for row in chapter_rows() if row["subject_id"] in candidates]
     chapters = [row for row in rows if not row["parent_id"]]
 
-    best = {"subject_id": subject_id, "chapter_id": None, "section_id": None, "score": 0}
+    best = None
     for chapter in chapters:
-        chapter_score = _score(text, chapter["keywords"]) + _score(text, chapter["name"])
+        chapter_score, chapter_hits = _match(
+            text, "%s,%s" % (chapter["keywords"] or "", chapter["name"]))
         sections = [row for row in rows if row["parent_id"] == chapter["id"]]
-        best_section, best_section_score = None, 0
-        for section in sections:
-            section_score = _score(text, section["keywords"]) + _score(text, section["name"])
-            if section_score > best_section_score:
-                best_section, best_section_score = section, section_score
-        total = chapter_score + best_section_score
-        if total > best["score"]:
-            best = {
-                "subject_id": chapter["subject_id"],
-                "chapter_id": chapter["id"],
-                "section_id": best_section["id"] if best_section else None,
-                "score": total,
-            }
-    return best
+        section, section_score, section_hits = None, 0, []
+        for item in sections:
+            score, hits = _match(text, "%s,%s" % (item["keywords"] or "", item["name"]))
+            if score > section_score:
+                section, section_score, section_hits = item, score, hits
+        total = chapter_score + section_score
+        if total <= 0 or (best and total <= best["score"]):
+            continue
+        if section_score > 0 and section is not None:
+            basis = "命中「%s」关键词：%s" % (section["name"], "、".join(section_hits[:4]))
+            best = {"subject_id": chapter["subject_id"], "chapter_id": chapter["id"],
+                    "section_id": section["id"], "score": total, "basis": basis,
+                    "chapter_name": chapter["name"], "section_name": section["name"],
+                    "unclassified": False}
+        else:
+            basis = "只命中章节「%s」（%s），节待归类" % (
+                chapter["name"], "、".join(chapter_hits[:4]) or "章节名")
+            best = {"subject_id": chapter["subject_id"], "chapter_id": chapter["id"],
+                    "section_id": None, "score": total, "basis": basis,
+                    "chapter_name": chapter["name"], "section_name": "",
+                    "unclassified": True}
+
+    return best or _blank_suggestion(subject_id)
 
 
 def _chapter_by_hint(hint, subject_id=None):
@@ -83,14 +107,19 @@ def _chapter_by_hint(hint, subject_id=None):
               [row for row in rows if row["parent_id"]]
     for row in ordered:
         if hint == row["name"] or hint in row["name"] or row["name"] in hint:
+            parent = next((item for item in rows if item["id"] == row["parent_id"]), None)
             return {"subject_id": row["subject_id"],
                     "chapter_id": row["parent_id"] or row["id"],
-                    "section_id": row["id"] if row["parent_id"] else None}
+                    "section_id": row["id"] if row["parent_id"] else None,
+                    "chapter_name": parent["name"] if parent else row["name"],
+                    "section_name": row["name"] if parent else "",
+                    "score": 0, "basis": "模型建议：%s" % hint,
+                    "unclassified": not row["parent_id"]}
     return None
 
 
 def _attach_suggestions(points, subject_id=None):
-    """补上科目 / 章节 / 小节建议：模型的章节名优先，其次关键词打分。"""
+    """补上科目 / 章 / 节建议与匹配依据：模型的章节名优先，其次关键词打分。"""
     for point in points:
         text = " ".join(part for part in (point.get("title"), point.get("content")) if part)
         suggestion = classify(text, subject_id)
@@ -100,6 +129,11 @@ def _attach_suggestions(points, subject_id=None):
         point["chapter_id"] = picked["chapter_id"]
         point["section_id"] = picked["section_id"]
         point["score"] = suggestion["score"]
+        point["match_basis"] = ("模型建议：%s" % point["chapter_hint"]) if hint \
+            else suggestion["basis"]
+        point["unclassified"] = not picked["chapter_id"] or not picked["section_id"]
+        point["chapter_name"] = hint["chapter_name"] if hint else suggestion["chapter_name"]
+        point["section_name"] = hint["section_name"] if hint else suggestion["section_name"]
     return points
 
 

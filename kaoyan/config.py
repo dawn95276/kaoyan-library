@@ -3,6 +3,8 @@
 
 import os
 
+from .math_chapters import MATH2_EXCLUDE, MATH_CHAPTERS
+
 # 项目根目录（kaoyan 包的上一级），所有数据都放在这里
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -143,7 +145,7 @@ EXTRA_SUBJECTS = [
         "sort_order": 1,
         "children": [],
         # 首次创建时从数学一复制章节，跳过概率论
-        "chapter_seed_from": {"slug": "math", "exclude": ["概率论与数理统计"]},
+        "chapter_seed_from": {"slug": "math", "exclude": MATH2_EXCLUDE},
     },
     {
         "slug": "english2",
@@ -207,48 +209,12 @@ SUBJECT_LIBRARY = {item["slug"]: item for item in SUBJECT_SEED + EXTRA_SUBJECTS}
 
 
 # 知识点章节体系：科目 → 章节 → 小节，keywords 用于图片识别后的自动归类
+# 章节种子版本：数学（一）改为「章 → 节」两级结构后需要重建一次（见 migrations.py）
+CHAPTER_SEED_VERSION = "2"
+
 CHAPTER_SEED = {
-    "math": [
-        {
-            "name": "高等数学",
-            "keywords": "高等数学,高数,极限,导数,微分,积分,级数,微分方程,多元函数,重积分,曲线积分,曲面积分,空间解析几何",
-            "sections": [
-                {"name": "函数、极限与连续", "keywords": "极限,无穷小,无穷大,等价无穷小,连续,间断点,渐近线,洛必达,夹逼准则"},
-                {"name": "一元函数微分学", "keywords": "导数,求导,高阶导数,隐函数,参数方程求导,微分中值定理,罗尔,拉格朗日,柯西,单调性,极值,最值,凹凸,拐点"},
-                {"name": "一元函数积分学", "keywords": "不定积分,定积分,原函数,换元积分,分部积分,反常积分,积分上限函数,定积分应用"},
-                {"name": "向量代数与空间解析几何", "keywords": "向量,数量积,向量积,平面方程,直线方程,曲面,空间曲线"},
-                {"name": "多元函数微分学", "keywords": "偏导数,全微分,多元函数,方向导数,梯度,条件极值,拉格朗日乘数"},
-                {"name": "多元函数积分学", "keywords": "二重积分,三重积分,曲线积分,曲面积分,格林公式,高斯公式,斯托克斯"},
-                {"name": "无穷级数", "keywords": "级数,收敛,发散,幂级数,傅里叶级数,泰勒级数,敛散性"},
-                {"name": "常微分方程", "keywords": "微分方程,通解,特解,齐次,非齐次,一阶线性,二阶常系数"},
-            ],
-        },
-        {
-            "name": "线性代数",
-            "keywords": "线性代数,线代,行列式,矩阵,向量组,秩,线性方程组,特征值,特征向量,二次型,相似,正交",
-            "sections": [
-                {"name": "行列式", "keywords": "行列式,余子式,代数余子式,范德蒙德"},
-                {"name": "矩阵及其运算", "keywords": "矩阵,逆矩阵,伴随矩阵,初等变换,分块矩阵,矩阵的秩"},
-                {"name": "向量组的线性相关性", "keywords": "向量组,线性相关,线性无关,极大无关组,秩,施密特正交化"},
-                {"name": "线性方程组", "keywords": "线性方程组,齐次,非齐次,基础解系,通解,克拉默"},
-                {"name": "特征值与特征向量", "keywords": "特征值,特征向量,相似对角化,实对称矩阵,正交矩阵"},
-                {"name": "二次型", "keywords": "二次型,标准形,规范形,正定,惯性定理"},
-            ],
-        },
-        {
-            "name": "概率论与数理统计",
-            "keywords": "概率,随机变量,分布,期望,方差,协方差,大数定律,中心极限定理,数理统计,估计,假设检验",
-            "sections": [
-                {"name": "随机事件与概率", "keywords": "随机事件,概率,条件概率,全概率,贝叶斯,独立性"},
-                {"name": "一维随机变量及其分布", "keywords": "随机变量,分布函数,概率密度,离散型,连续型,正态分布,二项分布,泊松分布"},
-                {"name": "多维随机变量及其分布", "keywords": "二维随机变量,联合分布,边缘分布,条件分布,独立性"},
-                {"name": "随机变量的数字特征", "keywords": "期望,方差,协方差,相关系数,矩"},
-                {"name": "大数定律与中心极限定理", "keywords": "大数定律,中心极限定理,切比雪夫"},
-                {"name": "数理统计的基本概念", "keywords": "样本,统计量,样本均值,样本方差,三大分布,卡方分布,t分布,F分布"},
-                {"name": "参数估计与假设检验", "keywords": "矩估计,最大似然估计,置信区间,假设检验,显著性水平"},
-            ],
-        },
-    ],
+    # 数学（一）：按复习全书目录整理的「章 → 节」，见 math_chapters.py
+    "math": MATH_CHAPTERS,
     "english": [
         {
             "name": "词汇",

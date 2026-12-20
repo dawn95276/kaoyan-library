@@ -309,6 +309,7 @@ def ocr_do_confirm(draft_id):
         contents = request.form.getlist("point_content")
         subjects = request.form.getlist("point_subject_id")
         chapters = request.form.getlist("point_chapter_id")
+        sections = request.form.getlist("point_section_id")
         from ..services.knowledge import create_points
 
         items = []
@@ -320,6 +321,7 @@ def ocr_do_confirm(draft_id):
                 "content": contents[index] if index < len(contents) else "",
                 "subject_id": _to_int(subjects[index] if index < len(subjects) else None),
                 "chapter_id": _to_int(chapters[index] if index < len(chapters) else None),
+                "section_id": _to_int(sections[index] if index < len(sections) else None),
             })
         created_ids = create_points(items, source="ocr", image_path=draft["image_path"])
         point_ids = list(dict.fromkeys(point_ids + created_ids))
