@@ -9,10 +9,13 @@
 计入「学习期间做了什么」，但不额外写 study_logs，避免影响已有的时长统计口径。
 """
 
+import os
+import uuid
 from datetime import date, datetime, timedelta
 
+from ..config import UPLOAD_DIR
 from ..db import execute, query
-from ..utils import now_str
+from ..utils import IMAGE_EXT, file_ext, now_str, safe_filename
 from .study_timer import track_event
 from .subjects import subject_scope
 
@@ -20,38 +23,75 @@ INTERVALS = (1, 2, 4, 7, 15, 30)
 RESULT_LABELS = {"known": "会", "fuzzy": "模糊", "unknown": "不会"}
 RESULT_ORDER = ("known", "fuzzy", "unknown")
 
+# 错题原图与知识点导入的图片分开存放，沿用 data/uploads 约定
+REVIEW_IMAGE_DIR = os.path.join(UPLOAD_DIR, "review")
+DATA_ROOT = os.path.dirname(UPLOAD_DIR)
+STALE_DRAFT_DAYS = 7
+
 
 def today_iso():
     return date.today().isoformat()
 
 
-def next_schedule(stage, result):
-    """按作答结果返回 (新阶段, 新间隔天数)。"""
-    stage = max(0, min(int(stage or 0), len(INTERVALS) - 1))
-    if result == "known":
-        stage = min(stage + 1, len(INTERVALS) - 1)
-    elif result == "unknown":
-        stage = 0
-    return stage, INTERVALS[stage]
+# ------------------------------------------------------------------ 图片存储
+
+def store_image(storage):
+    """保存错题原图，返回 (相对路径, 原始文件名)。格式不合法时抛 ValueError。"""
+    original = safe_filename(getattr(storage, "filename", ""), "错题图片")
+    if file_ext(original) not in IMAGE_EXT:
+        raise ValueError("只支持图片格式（png / jpg / webp / bmp 等）")
+    os.makedirs(REVIEW_IMAGE_DIR, exist_ok=True)
+    stored = "%s_%s" % (uuid.uuid4().hex[:10], original)
+    abs_path = os.path.join(REVIEW_IMAGE_DIR, stored)
+    storage.save(abs_path)
+    return os.path.relpath(abs_path, DATA_ROOT).replace("\\", "/"), original
 
 
-# ------------------------------------------------------------------ 增删改查
+def image_abs(rel_path):
+    """把库里的相对路径还原成绝对路径；只允许 uploads/review 下的文件。"""
+    if not rel_path:
+        return None
+    root = os.path.realpath(REVIEW_IMAGE_DIR)
+    try:
+        abs_path = os.path.realpath(os.path.join(DATA_ROOT, rel_path))
+        if os.path.commonpath([root, abs_path]) != root:
+            return None
+    except ValueError:
+        return None
+    return abs_path
+
+
+def remove_image(rel_path):
+    abs_path = image_abs(rel_path)
+    if abs_path and os.path.isfile(abs_path):
+        try:
+            os.remove(abs_path)
+        except OSError:
+            pass
+
+
+# ------------------------------------------------------------------ 错题增删改
 
 def add_card(subject_id=None, chapter_id=None, material_id=None, knowledge_id=None,
-             question="", answer="", reason="", source=""):
+             question="", answer="", reason="", source="", image_path=None, point_ids=None):
     stamp = now_str()
-    return execute(
+    card_id = execute(
         """INSERT INTO review_cards (subject_id, chapter_id, material_id, knowledge_id,
-                                     question, answer, reason, source, stage, interval_days,
-                                     due_date, review_count, is_archived, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?)""",
+                                     question, answer, reason, source, image_path, stage,
+                                     interval_days, due_date, review_count, is_archived,
+                                     created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?)""",
         (subject_id or None, chapter_id or None, material_id or None, knowledge_id or None,
-         question, answer, reason, source, INTERVALS[0], today_iso(), stamp, stamp),
+         question, answer, reason, source, image_path, INTERVALS[0], today_iso(), stamp, stamp),
     )
+    if point_ids:
+        set_card_points(card_id, point_ids)
+    return card_id
 
 
 def update_card(card_id, subject_id=None, chapter_id=None, material_id=None,
-                knowledge_id=None, question="", answer="", reason="", source=""):
+                knowledge_id=None, question="", answer="", reason="", source="",
+                point_ids=None):
     execute(
         """UPDATE review_cards SET subject_id = ?, chapter_id = ?, material_id = ?,
                   knowledge_id = ?, question = ?, answer = ?, reason = ?, source = ?,
@@ -59,10 +99,19 @@ def update_card(card_id, subject_id=None, chapter_id=None, material_id=None,
         (subject_id or None, chapter_id or None, material_id or None, knowledge_id or None,
          question, answer, reason, source, now_str(), card_id),
     )
+    if point_ids is not None:
+        set_card_points(card_id, point_ids)
 
 
 def delete_card(card_id):
+    card = query("SELECT image_path FROM review_cards WHERE id = ?", (card_id,), one=True)
     execute("DELETE FROM review_cards WHERE id = ?", (card_id,))
+    if card and card["image_path"]:
+        # 同一张图被多道题引用时保留文件
+        shared = query("SELECT COUNT(*) AS c FROM review_cards WHERE image_path = ?",
+                       (card["image_path"],), one=True)["c"]
+        if not shared:
+            remove_image(card["image_path"])
 
 
 def get_card(card_id):
@@ -83,22 +132,78 @@ def archive_card(card_id, archived=True):
             (1 if archived else 0, now_str(), card_id))
 
 
+# ------------------------------------------------------------ 错题 ↔ 知识点
+
+def set_card_points(card_id, point_ids):
+    """整体覆盖错题的知识点关联；knowledge_id 同步为主关联（第一个），兼容旧字段。"""
+    seen = []
+    for point_id in point_ids or []:
+        if point_id and point_id not in seen:
+            seen.append(point_id)
+    execute("DELETE FROM review_card_points WHERE card_id = ?", (card_id,))
+    stamp = now_str()
+    for point_id in seen:
+        execute("""INSERT OR IGNORE INTO review_card_points (card_id, point_id, created_at)
+                   VALUES (?, ?, ?)""", (card_id, point_id, stamp))
+    execute("UPDATE review_cards SET knowledge_id = ? WHERE id = ?",
+            (seen[0] if seen else None, card_id))
+
+
+def card_points(card_id):
+    return [dict(row) for row in query(
+        """SELECT k.id, k.title, k.subject_id, s.name AS subject_name
+           FROM review_card_points cp
+           JOIN knowledge_points k ON k.id = cp.point_id
+           LEFT JOIN subjects s ON s.id = k.subject_id
+           WHERE cp.card_id = ? ORDER BY cp.created_at, k.id""", (card_id,))]
+
+
+def cards_for_point(point_id, limit=50):
+    rows = [dict(row) for row in query(
+        """SELECT rc.id, rc.question, rc.due_date, rc.stage, rc.is_archived,
+                  rc.review_count
+           FROM review_card_points cp
+           JOIN review_cards rc ON rc.id = cp.card_id
+           WHERE cp.point_id = ?
+           ORDER BY rc.is_archived, rc.due_date, rc.id LIMIT ?""", (point_id, limit))]
+    return _decorate(rows)
+
+
+def next_schedule(stage, result):
+    """按作答结果返回 (新阶段, 新间隔天数)。"""
+    stage = max(0, min(int(stage or 0), len(INTERVALS) - 1))
+    if result == "known":
+        stage = min(stage + 1, len(INTERVALS) - 1)
+    elif result == "unknown":
+        stage = 0
+    return stage, INTERVALS[stage]
+
+
 # -------------------------------------------------------------------- 队列
 
-def due_count():
-    return query("""SELECT COUNT(*) AS c FROM review_cards
-                    WHERE is_archived = 0 AND due_date <= ?""",
-                 (today_iso(),), one=True)["c"]
+def due_count(point_id=None):
+    sql = """SELECT COUNT(*) AS c FROM review_cards rc
+             WHERE rc.is_archived = 0 AND rc.due_date <= ?"""
+    args = [today_iso()]
+    if point_id:
+        sql += " AND rc.id IN (SELECT card_id FROM review_card_points WHERE point_id = ?)"
+        args.append(point_id)
+    return query(sql, args, one=True)["c"]
 
 
-def next_due_card():
-    row = query("""SELECT * FROM review_cards
-                   WHERE is_archived = 0 AND due_date <= ?
-                   ORDER BY due_date, id LIMIT 1""", (today_iso(),), one=True)
+def next_due_card(point_id=None):
+    sql = """SELECT * FROM review_cards rc
+             WHERE rc.is_archived = 0 AND rc.due_date <= ?"""
+    args = [today_iso()]
+    if point_id:
+        sql += " AND rc.id IN (SELECT card_id FROM review_card_points WHERE point_id = ?)"
+        args.append(point_id)
+    sql += " ORDER BY rc.due_date, rc.id LIMIT 1"
+    row = query(sql, args, one=True)
     return dict(row) if row else None
 
 
-def list_cards(subject_slug="", keyword="", scope="active", limit=200):
+def list_cards(subject_slug="", keyword="", scope="active", limit=200, point_id=None):
     """scope: active 未归档 / due 今天该复习 / archived 已归档 / all 全部。"""
     sql = """SELECT rc.*, s.name AS subject_name, s.color AS subject_color,
                     c.name AS chapter_name, m.title AS material_title
@@ -108,6 +213,9 @@ def list_cards(subject_slug="", keyword="", scope="active", limit=200):
              LEFT JOIN materials m ON m.id = rc.material_id
              WHERE 1 = 1"""
     args = []
+    if point_id:
+        sql += " AND rc.id IN (SELECT card_id FROM review_card_points WHERE point_id = ?)"
+        args.append(point_id)
     if scope == "due":
         sql += " AND rc.is_archived = 0 AND rc.due_date <= ?"
         args.append(today_iso())
@@ -211,3 +319,68 @@ def stage_label(card):
     """把 stage 转成「第 N 阶段 / 间隔 X 天」的展示文案。"""
     stage = max(0, min(int(card.get("stage") or 0), len(INTERVALS) - 1))
     return "第 %d 阶段 · %d 天" % (stage + 1, INTERVALS[stage])
+
+
+# ------------------------------------------------------ 图片录题的识别草稿
+
+def create_draft(image_path, source_name="", provider="", raw_text="", fields=None,
+                 subject_id=None, chapter_id=None, material_id=None, error=""):
+    """保存识别草稿（此时还没有写入错题表，等用户确认）。"""
+    fields = fields or {}
+    return execute(
+        """INSERT INTO review_drafts (image_path, source_name, provider, raw_text, question,
+                                      answer, reason, source, subject_id, chapter_id,
+                                      material_id, error, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+        (image_path, source_name, provider, raw_text,
+         fields.get("question", ""), fields.get("answer", ""), fields.get("reason", ""),
+         fields.get("source", ""), subject_id, chapter_id, material_id, error, now_str()),
+    )
+
+
+def get_draft(draft_id):
+    row = query("SELECT * FROM review_drafts WHERE id = ?", (draft_id,), one=True)
+    return dict(row) if row else None
+
+
+def discard_draft(draft_id):
+    draft = get_draft(draft_id)
+    if not draft:
+        return
+    execute("DELETE FROM review_drafts WHERE id = ?", (draft_id,))
+    if draft["image_path"]:
+        shared = query("SELECT COUNT(*) AS c FROM review_cards WHERE image_path = ?",
+                       (draft["image_path"],), one=True)["c"]
+        if not shared:
+            remove_image(draft["image_path"])
+
+
+def confirm_draft(draft_id, payload, point_ids=None):
+    """把确认页的内容写成错题；原图直接沿用草稿里的文件。"""
+    draft = get_draft(draft_id)
+    if not draft:
+        return None
+    card_id = add_card(
+        subject_id=payload.get("subject_id"),
+        chapter_id=payload.get("chapter_id"),
+        material_id=payload.get("material_id"),
+        question=payload.get("question", ""),
+        answer=payload.get("answer", ""),
+        reason=payload.get("reason", ""),
+        source=payload.get("source", ""),
+        image_path=draft["image_path"],
+        point_ids=point_ids,
+    )
+    execute("UPDATE review_drafts SET status = 'confirmed' WHERE id = ?", (draft_id,))
+    return card_id
+
+
+def purge_stale_drafts(days=STALE_DRAFT_DAYS):
+    """清理长期没确认的草稿及其图片，避免上传目录越积越多。"""
+    rows = [dict(row) for row in query(
+        """SELECT id, image_path FROM review_drafts
+           WHERE status = 'pending' AND created_at < ?""",
+        ((datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S"),))]
+    for row in rows:
+        discard_draft(row["id"])
+    return len(rows)

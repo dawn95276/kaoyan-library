@@ -161,14 +161,11 @@ def draft_points(draft):
         return []
 
 
-def confirm_draft(draft_id, points):
-    """把用户在确认页调整后的知识点写入知识库。"""
-    draft = get_draft(draft_id)
-    if not draft:
-        return 0
-    created = 0
+def create_points(items, material_id=None, source="ocr", image_path=None):
+    """批量写入知识点（含全文索引同步），返回新建 id 列表。"""
     stamp = now_str()
-    for point in points:
+    created = []
+    for point in items:
         title = (point.get("title") or "").strip()
         subject_id = point.get("subject_id")
         if not title or not subject_id:
@@ -178,16 +175,42 @@ def confirm_draft(draft_id, points):
                                              title, content, source, image_path, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (subject_id, point.get("chapter_id") or None, point.get("section_id") or None,
-             draft.get("material_id") or None,
-             title, (point.get("content") or "").strip(),
-             "pdf" if draft.get("source_type") == "pdf" else "ocr",
-             draft["image_path"], stamp, stamp),
+             material_id, title, (point.get("content") or "").strip(), source,
+             image_path, stamp, stamp),
         )
         sync_knowledge(point_id)
-        created += 1
+        created.append(point_id)
+    return created
+
+
+def confirm_draft(draft_id, points):
+    """把用户在确认页调整后的知识点写入知识库。"""
+    draft = get_draft(draft_id)
+    if not draft:
+        return 0
+    created = create_points(
+        points, draft.get("material_id") or None,
+        "pdf" if draft.get("source_type") == "pdf" else "ocr",
+        draft["image_path"],
+    )
     if created:
         execute("UPDATE import_drafts SET status = 'confirmed' WHERE id = ?", (draft_id,))
-    return created
+    return len(created)
+
+
+def update_point(point_id, title, content=None):
+    """修改知识点标题 / 正文，并刷新全文索引（改名后旧词不再命中）。"""
+    title = (title or "").strip()
+    if not title:
+        return False
+    if content is None:
+        execute("UPDATE knowledge_points SET title = ?, updated_at = ? WHERE id = ?",
+                (title, now_str(), point_id))
+    else:
+        execute("UPDATE knowledge_points SET title = ?, content = ?, updated_at = ? WHERE id = ?",
+                (title, content, now_str(), point_id))
+    sync_knowledge(point_id)
+    return True
 
 
 def list_points(subject_slug="", keyword="", limit=200):

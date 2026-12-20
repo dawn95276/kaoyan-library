@@ -20,6 +20,13 @@ PROMPT = (
     "不要添加解释、不要总结。如果图片中没有文字，返回空字符串。"
 )
 
+MISTAKE_PROMPT = (
+    "这是一张考研错题的照片。请整理成 JSON，只输出 JSON，不要解释、不要代码块：\n"
+    '{"question": "题干原文（含选项）", "answer": "答案与解析", "reason": "可能的错因，没有就留空", '
+    '"raw": "图片中的全部文字"}\n'
+    "要求：question 必须尽量完整；答案与解析放在 answer；如果图里没有答案就留空字符串。"
+)
+
 
 class VisionLlmProvider(OcrProvider):
     name = "vision"
@@ -40,7 +47,7 @@ class VisionLlmProvider(OcrProvider):
             return False, "缺少 base_url 或 model 配置"
         return True, "已配置 %s（需确认该模型支持读图）" % config.get("model")
 
-    def recognize(self, image_path):
+    def _chat(self, prompt, image_path):
         if not self.api_key:
             raise OcrError("未配置视觉模型 API Key")
         if not self.base_url or not self.model:
@@ -55,7 +62,7 @@ class VisionLlmProvider(OcrProvider):
             "messages": [{
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": PROMPT},
+                    {"type": "text", "text": prompt},
                     {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mime, encoded)}},
                 ],
             }],
@@ -83,3 +90,35 @@ class VisionLlmProvider(OcrProvider):
             return (data["choices"][0]["message"]["content"] or "").strip()
         except (KeyError, IndexError) as exc:
             raise OcrError("视觉模型返回格式异常") from exc
+
+    def recognize(self, image_path):
+        return self._chat(PROMPT, image_path)
+
+    def recognize_mistake(self, image_path):
+        """结构化识别错题：返回 {question, answer, reason, raw}。"""
+        text = self._chat(MISTAKE_PROMPT, image_path)
+        data = _load_json(text)
+        if not isinstance(data, dict):
+            raise OcrError("视觉模型没有返回结构化结果")
+        fields = {key: str(data.get(key) or "").strip()
+                  for key in ("question", "answer", "reason", "raw")}
+        if not fields["question"] and not fields["raw"]:
+            raise OcrError("视觉模型没有返回题干内容")
+        return fields
+
+
+def _load_json(text):
+    """从模型输出里取出 JSON（容忍 ```json 包裹与前后废话）。"""
+    if not text:
+        return None
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("```")[1] if "```" in cleaned[3:] else cleaned[3:]
+        cleaned = cleaned.lstrip("json").strip()
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(cleaned[start:end + 1])
+    except ValueError:
+        return None

@@ -35,4 +35,51 @@
     </form>
   </div>
 </section>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>相关错题 <span class="count-badge">{{ cards|length }}</span></h2>
+    {% if cards %}
+    <a class="link-more" href="{{ url_for('review.index', point=point.id) }}">错题本里查看 {{ icon('chevron-right', 14) }}</a>
+    {% endif %}
+  </header>
+
+  {% if cards %}
+  <p class="muted-note" style="margin-bottom:10px">
+    {{ due_cards }} 道今天该复习，复习时会只过这个知识点的题，过完可以直接回到这里。
+  </p>
+  <div class="point-card-list">
+    {% for card in cards %}
+    <a class="point-card-item" href="{{ url_for('review.edit_card', card_id=card.id) }}">
+      <span class="due-chip {{ 'is-over' if not card.is_archived and card.due_delta is not none and card.due_delta <= 0 }}">
+        {{ '已归档' if card.is_archived else card.due_label }}
+      </span>
+      <span>{{ card.question }}</span>
+      <small>复习 {{ card.review_count }} 次</small>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="button-row" style="margin-top:12px">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('review.session', point=point.id) }}">
+      {{ icon('play', 14) }} 开始复习这些错题
+    </a>
+  </div>
+  {% else %}
+  <p class="muted-note">还没有关联的错题。录错题时勾选「提取知识点」，或在错题编辑页里关联这条知识点，就会出现在这里。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <header class="panel-head"><h2>编辑知识点</h2></header>
+  <form class="stack-form" method="post" action="{{ url_for('knowledge.edit', point_id=point.id) }}">
+    <label>标题
+      <input type="text" name="title" value="{{ point.title }}" required>
+    </label>
+    <label>正文
+      <textarea name="content" rows="8">{{ point.content }}</textarea>
+    </label>
+    <p class="field-hint">改名后全文索引会立即同步，旧标题不会再被搜到。</p>
+    <button class="btn btn-ghost btn-sm" type="submit">{{ icon('check', 15) }} 保存修改</button>
+  </form>
+</section>
 {% endblock %}

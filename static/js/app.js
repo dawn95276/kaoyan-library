@@ -310,4 +310,44 @@
       if (event.persisted) { alive = true; ping(); }
     });
   })();
+
+  /* --------------------------------------------- 图片放大查看（data-zoom） */
+  (function () {
+    var overlay = null;
+
+    function build() {
+      overlay = document.createElement("div");
+      overlay.className = "img-zoom";
+      overlay.innerHTML = '<img alt="放大查看">' +
+        '<button type="button" class="img-zoom-close" aria-label="关闭">×</button>';
+      document.body.appendChild(overlay);
+      overlay.addEventListener("click", function () { hide(); });
+    }
+
+    function show(src) {
+      if (!overlay) build();
+      overlay.querySelector("img").src = src;
+      overlay.classList.add("is-open");
+      document.body.classList.add("is-zoomed");
+    }
+
+    function hide() {
+      if (!overlay) return;
+      overlay.classList.remove("is-open");
+      document.body.classList.remove("is-zoomed");
+    }
+
+    document.addEventListener("click", function (event) {
+      var target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      var trigger = target.closest("[data-zoom]");
+      if (!trigger) return;
+      event.preventDefault();
+      show(trigger.getAttribute("data-zoom"));
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") hide();
+    });
+  })();
 })();

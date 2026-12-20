@@ -10,9 +10,24 @@
     <p class="page-sub">按艾宾浩斯曲线安排复习：1 / 2 / 4 / 7 / 15 / 30 天，每次只过今天该复习的题。</p>
   </div>
   <div class="page-head-actions">
-    <a class="btn btn-primary" href="{{ url_for('review.new_card') }}">{{ icon('plus', 17) }} 记一道错题</a>
+    <a class="btn btn-primary" href="{{ url_for('review.ocr_upload') }}">{{ icon('upload', 17) }} 拍照 / 上传图片录题</a>
+    <a class="btn btn-ghost" href="{{ url_for('review.new_card') }}">{{ icon('plus', 17) }} 手动记一道错题</a>
   </div>
 </section>
+
+{% if point %}
+<div class="point-filter-bar">
+  <div>
+    {{ icon('sparkle', 14) }}
+    <span>只看知识点《{{ point.title }}》的相关错题</span>
+    <b>{{ point_due }} 道今天该复习</b>
+  </div>
+  <div class="point-filter-actions">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('review.session', point=point.id) }}">{{ icon('play', 14) }} 复习这些错题</a>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('review.index') }}">清除筛选</a>
+  </div>
+</div>
+{% endif %}
 
 <div class="stat-strip">
   <article class="stat">
@@ -81,6 +96,12 @@
   <div class="review-list">
     {% for card in cards %}
     <article class="review-item">
+      {% if card.image_path %}
+      <a class="item-thumb" href="{{ url_for('review.card_image', card_id=card.id) }}"
+         data-zoom="{{ url_for('review.card_image', card_id=card.id) }}" title="查看原图">
+        <img src="{{ url_for('review.card_image', card_id=card.id) }}" alt="错题原图" loading="lazy">
+      </a>
+      {% endif %}
       <div class="review-item-head">
         {% if card.subject_name %}
         <span class="mat-subject" style="--c: {{ card.subject_color }}"><i></i>{{ card.subject_name }}</span>
@@ -94,6 +115,13 @@
       <h3>{{ card.question }}</h3>
       {% if card.answer_excerpt %}<p class="review-item-answer">{{ card.answer_excerpt }}</p>{% endif %}
       {% if card.reason %}<p class="review-item-reason">{{ icon('sparkle', 12) }} 错因：{{ card.reason }}</p>{% endif %}
+      {% if card.points %}
+      <div class="point-chips">
+        {% for pt in card.points %}
+        <a class="point-chip" href="{{ url_for('knowledge.detail', point_id=pt.id) }}">{{ icon('sparkle', 10) }}{{ pt.title }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
       <div class="review-item-foot">
         <span class="mat-meta">共复习 {{ card.review_count }} 次</span>
         {% if card.last_reviewed_at %}<span class="mat-meta">上次 {{ card.last_reviewed_at|dt }}</span>{% endif %}

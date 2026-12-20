@@ -52,11 +52,11 @@
           {% endfor %}
         </select>
       </label>
-      <label>关联知识点（选填）
-        <select name="knowledge_id">
-          <option value="">不关联</option>
+      <label>关联知识点（可多选，按住 Ctrl / ⌘ 多选）
+        {% set linked_ids = linked_points|map(attribute='id')|list %}
+        <select name="knowledge_ids" multiple size="6" class="multi-select">
           {% for k in knowledge %}
-          <option value="{{ k.id }}" {{ 'selected' if card.knowledge_id == k.id }}>{{ k.subject_name }} · {{ k.title }}</option>
+          <option value="{{ k.id }}" {{ 'selected' if k.id in linked_ids }}>{{ k.subject_name }} · {{ k.title }}</option>
           {% endfor %}
         </select>
       </label>
@@ -69,6 +69,29 @@
   </form>
 
   <div class="settings-side">
+    {% if card.image_path %}
+    <section class="panel">
+      <header class="panel-head">
+        <h2>错题原图</h2>
+        <span class="mat-meta">点击放大</span>
+      </header>
+      {% set image_url = url_for('review.card_image', card_id=card.id) %}
+      <img class="card-photo" src="{{ image_url }}" alt="错题原图" data-zoom="{{ image_url }}">
+      <p class="field-hint">删除这道错题时，原图会一起清理。</p>
+    </section>
+    {% endif %}
+
+    {% if linked_points %}
+    <section class="panel">
+      <header class="panel-head"><h2>关联知识点</h2></header>
+      <div class="point-chips">
+        {% for pt in linked_points %}
+        <a class="point-chip" href="{{ url_for('knowledge.detail', point_id=pt.id) }}">{{ icon('sparkle', 10) }}{{ pt.title }}</a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
     <section class="panel">
       <header class="panel-head"><h2>复习节奏</h2></header>
       <ul class="help-list">

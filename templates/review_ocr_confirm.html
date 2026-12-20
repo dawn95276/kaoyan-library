@@ -1,0 +1,203 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import icon %}
+{% block title %}确认错题 · 考研资料库{% endblock %}
+
+{% block content %}
+{% set image_url = url_for('review.ocr_image', draft_id=draft.id) %}
+
+<section class="page-head">
+  <div>
+    <p class="hero-eyebrow">CONFIRM</p>
+    <h1>确认这道错题</h1>
+    <p class="page-sub">识别结果只是草稿：改到满意再入库，原图会一起存进错题本。</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('review.ocr_upload') }}">{{ icon('repeat', 15) }} 换一张</a>
+  </div>
+</section>
+
+{% if draft.error %}
+<div class="notice notice-warn">
+  {{ icon('sparkle', 15) }} <span>{{ draft.error }}</span>
+</div>
+{% endif %}
+
+<div class="settings-grid">
+  <form class="panel" method="post" action="{{ url_for('review.ocr_do_confirm', draft_id=draft.id) }}"
+        id="confirmForm">
+    <header class="panel-head">
+      <h2>错题内容</h2>
+      <span class="mat-meta">{{ draft.provider or '手动录入' }}</span>
+    </header>
+    <div class="stack-form">
+      <label>题干 <em>*</em>
+        <textarea name="question" rows="5" required
+                  placeholder="识别不到就手填，例如：求 lim(x→0) (1-cos x)/x²">{{ draft.question }}</textarea>
+      </label>
+      <label>答案 / 解析
+        <textarea name="answer" rows="6" placeholder="正确答案与关键步骤">{{ draft.answer }}</textarea>
+      </label>
+      <label>错因
+        <textarea name="reason" rows="3" placeholder="例如：等价无穷小替换用错">{{ draft.reason }}</textarea>
+      </label>
+
+      <div class="form-divider">归属与来源</div>
+      <label>所属科目
+        <select name="subject_id" id="cardSubject">
+          <option value="">未分类</option>
+          {% for s in subjects %}
+          <option value="{{ s.id }}" {{ 'selected' if draft.subject_id == s.id }}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>所属章节
+        <select name="chapter_id" id="cardChapter">
+          <option value="">先选科目</option>
+        </select>
+      </label>
+      <label>关联资料（选填）
+        <select name="material_id">
+          <option value="">不关联</option>
+          {% for m in materials %}
+          <option value="{{ m.id }}" {{ 'selected' if draft.material_id == m.id }}>{{ m.subject_name }} · {{ m.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>来源
+        <input type="text" name="source" value="{{ draft.source }}" placeholder="例如：2023 真题第 12 题">
+      </label>
+
+      <div class="form-divider">考查的知识点</div>
+      <label class="switch-row">
+        <span>提取知识点（勾选后与错题双向关联）</span>
+        <input type="checkbox" name="extract_points" value="1"
+               id="extractToggle" {{ 'checked' if candidates }}>
+      </label>
+      <p class="field-hint">识别出的候选知识点会同时写入知识点库，可在知识点详情页看到「相关错题」。</p>
+
+      <div id="pointBox" class="{{ '' if candidates else 'is-hidden' }}">
+        {% for point in candidates %}
+        <div class="point-row">
+          <input type="text" name="point_title" value="{{ point.title }}" placeholder="知识点标题">
+          <textarea name="point_content" rows="2" placeholder="知识点正文">{{ point.content }}</textarea>
+          <div class="point-row-meta">
+            <select name="point_subject_id" data-chapter-target="pChapter{{ loop.index }}">
+              <option value="">选择科目</option>
+              {% for s in subjects %}
+              <option value="{{ s.id }}" {{ 'selected' if point.subject_id == s.id }}>{{ s.name }}</option>
+              {% endfor %}
+            </select>
+            <select name="point_chapter_id" id="pChapter{{ loop.index }}"
+                    data-keep="{{ point.chapter_id or '' }}">
+              <option value="">不指定章节</option>
+            </select>
+          </div>
+        </div>
+        {% endfor %}
+        {% if not candidates %}
+        <p class="field-hint">没有识别到可抽取的知识点，可以取消勾选，或在错题编辑页手动关联已有知识点。</p>
+        {% endif %}
+      </div>
+
+      <label>关联已有知识点（可多选）
+        <select name="knowledge_ids" multiple size="5" class="multi-select">
+          {% for k in knowledge_points %}
+          <option value="{{ k.id }}">{{ k.subject_name }} · {{ k.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <div class="button-row">
+        <button class="btn btn-primary" type="submit">{{ icon('check', 17) }} 确认入库</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="settings-side">
+    <section class="panel">
+      <header class="panel-head">
+        <h2>原图</h2>
+        <span class="mat-meta">点击可放大</span>
+      </header>
+      <img class="card-photo" src="{{ image_url }}" alt="错题原图" data-zoom="{{ image_url }}">
+      {% if draft.source_name %}
+      <p class="field-hint">{{ draft.source_name }}</p>
+      {% endif %}
+    </section>
+
+    {% if draft.raw_text %}
+    <section class="panel">
+      <header class="panel-head"><h2>识别原文</h2></header>
+      <details class="raw-box">
+        <summary>展开 / 收起</summary>
+        <pre>{{ draft.raw_text }}</pre>
+      </details>
+    </section>
+    {% endif %}
+
+    <section class="panel">
+      <header class="panel-head"><h2>不想入库？</h2></header>
+      <p class="muted-note">放弃会同时删除这张原图，不会留下半成品。</p>
+      <form method="post" action="{{ url_for('review.ocr_discard', draft_id=draft.id) }}"
+            onsubmit="return confirm('放弃这次识别？原图会被删除。');">
+        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash', 14) }} 放弃这次识别</button>
+      </form>
+    </section>
+  </div>
+</div>
+
+<script id="chapterData" type="application/json">{{ chapter_data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var dataEl = document.getElementById("chapterData");
+    if (!dataEl) return;
+    var chapters = [];
+    try { chapters = JSON.parse(dataEl.textContent || "[]"); } catch (e) { chapters = []; }
+
+    function fill(subjectSelect, chapterSelect, keep) {
+      var subjectId = subjectSelect ? subjectSelect.value : "";
+      var html = '<option value="">' + (subjectId ? "不指定章节" : "先选科目") + "</option>";
+      if (subjectId) {
+        chapters.forEach(function (item) {
+          if (item.parent_id || String(item.subject_id) !== String(subjectId)) return;
+          html += '<option value="' + item.id + '"' +
+            (String(keep) === String(item.id) ? " selected" : "") + ">" +
+            item.name.replace(/</g, "&lt;") + "</option>";
+        });
+      }
+      chapterSelect.innerHTML = html;
+    }
+
+    // 错题本身的科目 → 章节联动
+    var subject = document.getElementById("cardSubject");
+    var chapter = document.getElementById("cardChapter");
+    if (subject && chapter) {
+      fill(subject, chapter, "{{ draft.chapter_id or '' }}");
+      subject.addEventListener("change", function () { fill(subject, chapter, ""); });
+    }
+
+    // 候选知识点：每一行各自联动
+    Array.prototype.forEach.call(
+      document.querySelectorAll("[data-chapter-target]"), function (select) {
+        var target = document.getElementById(select.getAttribute("data-chapter-target"));
+        if (!target) return;
+        var keep = target.getAttribute("data-keep") || "";
+        fill(select, target, keep);
+        select.addEventListener("change", function () { fill(select, target, ""); });
+      });
+
+    // 「提取知识点」勾选时显示 / 折叠候选区
+    var toggle = document.getElementById("extractToggle");
+    var box = document.getElementById("pointBox");
+    if (toggle && box) {
+      toggle.addEventListener("change", function () {
+        box.classList.toggle("is-hidden", !toggle.checked);
+      });
+      box.classList.toggle("is-hidden", !toggle.checked);
+    }
+  })();
+</script>
+{% endblock %}

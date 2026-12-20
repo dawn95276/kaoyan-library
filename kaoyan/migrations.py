@@ -16,7 +16,7 @@ from datetime import datetime
 from .config import DATA_DIR, DB_PATH
 
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
-SCHEMA_VERSION = "5"
+SCHEMA_VERSION = "6"
 
 # 旧版本曾内置过真实姓名 / 院校。升级时要把这两项换回中性占位，
 # 这里只保存旧值的 SHA-256，源码与仓库里不再出现真实个人信息。
@@ -41,6 +41,7 @@ NEW_COLUMNS = [
     ("import_drafts", "page_no", "INTEGER"),
     ("import_drafts", "page_total", "INTEGER"),
     ("import_drafts", "source_name", "TEXT"),
+    ("review_cards", "image_path", "TEXT"),
 ]
 
 # 新版本新增的表：全部使用 IF NOT EXISTS，重复执行不会破坏已有数据
@@ -56,6 +57,7 @@ NEW_TABLES = {
             answer           TEXT,
             reason           TEXT,
             source           TEXT,
+            image_path       TEXT,                   -- 错题原图（uploads/review/…）
             stage            INTEGER DEFAULT 0,      -- 艾宾浩斯阶段：0–5
             interval_days    INTEGER DEFAULT 1,      -- 当前间隔（1/2/4/7/15/30）
             due_date         TEXT,                   -- 下次复习日期
@@ -75,6 +77,35 @@ NEW_TABLES = {
             due_date      TEXT,
             spent_seconds INTEGER DEFAULT 0,
             reviewed_at   TEXT
+        )
+    """,
+    "review_drafts": """
+        CREATE TABLE IF NOT EXISTS review_drafts (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            image_path   TEXT,
+            source_name  TEXT,
+            provider     TEXT,
+            raw_text     TEXT,
+            question     TEXT,
+            answer       TEXT,
+            reason       TEXT,
+            source       TEXT,
+            subject_id   INTEGER,
+            chapter_id   INTEGER,
+            material_id  INTEGER,
+            knowledge_id INTEGER,
+            points_json  TEXT,
+            error        TEXT,
+            status       TEXT DEFAULT 'pending',   -- pending 待确认 / confirmed 已入库
+            created_at   TEXT
+        )
+    """,
+    "review_card_points": """
+        CREATE TABLE IF NOT EXISTS review_card_points (
+            card_id    INTEGER NOT NULL REFERENCES review_cards(id) ON DELETE CASCADE,
+            point_id   INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+            created_at TEXT,
+            PRIMARY KEY (card_id, point_id)
         )
     """,
     "search_index": """
@@ -101,6 +132,10 @@ NEW_INDEXES = [
                              "ON review_logs(card_id)"),
     ("idx_review_logs_date", "CREATE INDEX IF NOT EXISTS idx_review_logs_date "
                              "ON review_logs(reviewed_at)"),
+    ("idx_review_draft_status", "CREATE INDEX IF NOT EXISTS idx_review_draft_status "
+                                "ON review_drafts(status, created_at)"),
+    ("idx_card_points_point", "CREATE INDEX IF NOT EXISTS idx_card_points_point "
+                              "ON review_card_points(point_id)"),
 ]
 
 
@@ -186,12 +221,16 @@ def run_migrations():
 
     backup_database()
 
+    # 先建缺失的表，再补字段：新增字段可能落在本轮新建的表上
+    for name in pending_tables:
+        conn.execute(NEW_TABLES[name])
+
     for table, column, ddl in NEW_COLUMNS:
+        if not _table_exists(conn, table):
+            continue
         if column not in _columns(conn, table):
             conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, ddl))
 
-    for name in pending_tables:
-        conn.execute(NEW_TABLES[name])
     for _name, ddl in NEW_INDEXES:
         conn.execute(ddl)
 

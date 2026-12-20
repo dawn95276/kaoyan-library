@@ -15,11 +15,12 @@ from ..config import UPLOAD_DIR
 from ..db import query
 from ..services.knowledge import (chapter_options, confirm_draft, create_draft,
                                   delete_point, draft_points, get_draft,
-                                  knowledge_stats, list_points, refresh_draft)
-from ..services.ocr import get_provider, provider_status
-from ..services.ocr.base import OcrError
+                                  knowledge_stats, list_points, refresh_draft,
+                                  update_point)
+from ..services.ocr import provider_status, recognize_text
 from ..services.pdf_import import (parse_page_range, pdf_page_count,
                                    render_pages)
+from ..services.review import cards_for_point, today_iso
 from ..services.study_timer import track_event
 from ..services.subjects import subject_tree
 from ..utils import IMAGE_EXT, file_ext, safe_filename
@@ -35,18 +36,7 @@ MAX_PDF_PAGES = 20
 
 def _ocr_with_fallback(abs_path):
     """返回 (文本, 错误, 实际 provider, 是否降级)。"""
-    provider = get_provider()
-    try:
-        return provider.recognize(abs_path), "", provider, False
-    except OcrError as exc:
-        if provider.name == "vision":
-            local = get_provider("local")
-            if local.status()[0]:
-                try:
-                    return local.recognize(abs_path), "", local, True
-                except OcrError as local_exc:
-                    return "", "%s；本地 OCR 兜底也失败：%s" % (exc, local_exc), provider, False
-        return "", str(exc), provider, False
+    return recognize_text(abs_path)
 
 
 def _relative(abs_path):
@@ -328,8 +318,25 @@ def detail(point_id):
     if not row:
         abort(404)
     point = dict(row)
+    cards = cards_for_point(point_id)
+    due = sum(1 for card in cards
+              if not card["is_archived"] and (card["due_date"] or "") <= today_iso())
     track_event("knowledge", point_id, point["title"])
-    return render_template("knowledge_detail.html", page="knowledge", point=point)
+    return render_template("knowledge_detail.html", page="knowledge", point=point,
+                           cards=cards, due_cards=due, chapter_data=chapter_options(),
+                           subjects=subject_tree())
+
+
+@bp.route("/knowledge/<int:point_id>/edit", methods=["POST"])
+def edit(point_id):
+    if not query("SELECT id FROM knowledge_points WHERE id = ?", (point_id,), one=True):
+        abort(404)
+    title = request.form.get("title", "").strip()
+    if not update_point(point_id, title, request.form.get("content", "")):
+        flash("知识点标题不能为空", "error")
+    else:
+        flash("知识点已更新，全文索引已同步", "success")
+    return redirect(url_for("knowledge.detail", point_id=point_id))
 
 
 @bp.route("/knowledge/<int:point_id>/delete", methods=["POST"])
