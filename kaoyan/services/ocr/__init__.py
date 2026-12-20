@@ -51,3 +51,33 @@ def recognize_text(image_path, provider=None):
                 except OcrError as local_exc:
                     return "", "%s；本地 OCR 兜底也失败：%s" % (exc, local_exc), provider, False
         return "", str(exc), provider, False
+
+
+def recognize_points(image_path, provider=None):
+    """识别图片并归纳知识点；视觉模型不可用时回落本地 OCR + 规则切分。
+
+    返回 (points, 文本, 实际 provider, 错误, 是否降级)。
+    points 为 None 表示模型没给出结构化结果，由调用方按规则从文本里兜底抽取。
+    """
+    provider = provider or get_provider()
+    structured = getattr(provider, "recognize_points", None)
+
+    if callable(structured):
+        try:
+            data = structured(image_path)
+            return data.get("points") or [], data.get("raw") or "", provider, "", False
+        except OcrError as exc:
+            local = get_provider("local")
+            if not local.status()[0]:
+                return None, "", provider, str(exc), False
+            try:
+                text = local.recognize(image_path)
+            except OcrError as local_exc:
+                return (None, "", provider,
+                        "%s；本地 OCR 兜底也失败：%s" % (exc, local_exc), False)
+            return (None, text, local,
+                    "%s；已回落本地 OCR，知识点由规则切分，请核对。" % exc, True)
+
+    text, error, used, fallback = recognize_text(image_path, provider)
+    return None, text, used, error, fallback
+

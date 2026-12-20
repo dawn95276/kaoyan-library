@@ -9,6 +9,7 @@
 计入「学习期间做了什么」，但不额外写 study_logs，避免影响已有的时长统计口径。
 """
 
+import json
 import os
 import uuid
 from datetime import date, datetime, timedelta
@@ -324,18 +325,28 @@ def stage_label(card):
 # ------------------------------------------------------ 图片录题的识别草稿
 
 def create_draft(image_path, source_name="", provider="", raw_text="", fields=None,
-                 subject_id=None, chapter_id=None, material_id=None, error=""):
+                 subject_id=None, chapter_id=None, material_id=None, error="", points=None):
     """保存识别草稿（此时还没有写入错题表，等用户确认）。"""
     fields = fields or {}
     return execute(
         """INSERT INTO review_drafts (image_path, source_name, provider, raw_text, question,
                                       answer, reason, source, subject_id, chapter_id,
-                                      material_id, error, status, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
+                                      material_id, points_json, error, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)""",
         (image_path, source_name, provider, raw_text,
          fields.get("question", ""), fields.get("answer", ""), fields.get("reason", ""),
-         fields.get("source", ""), subject_id, chapter_id, material_id, error, now_str()),
+         fields.get("source", ""), subject_id, chapter_id, material_id,
+         json.dumps(points or [], ensure_ascii=False), error, now_str()),
     )
+
+
+def draft_points(draft):
+    """识别时视觉模型给出的知识点候选（已入库前只是草稿）。"""
+    try:
+        data = json.loads((draft or {}).get("points_json") or "[]")
+    except ValueError:
+        return []
+    return data if isinstance(data, list) else []
 
 
 def get_draft(draft_id):

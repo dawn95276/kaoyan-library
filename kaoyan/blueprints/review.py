@@ -18,8 +18,8 @@ from ..services.knowledge import chapter_options, classify
 from ..services.ocr import provider_status
 from ..services.review import (RESULT_LABELS, RESULT_ORDER, add_card,
                                archive_card, card_logs, card_points, confirm_draft,
-                               create_draft, delete_card, discard_draft, due_count,
-                               get_card, get_draft, image_abs, list_cards,
+                               create_draft, delete_card, discard_draft, draft_points,
+                               due_count, get_card, get_draft, image_abs, list_cards,
                                next_due_card, purge_stale_drafts, stage_label,
                                store_image, update_card)
 from ..services.review import review_card as record_review
@@ -252,7 +252,8 @@ def ocr_scan():
     draft_id = create_draft(image_path, original, result.get("provider", ""),
                             result.get("raw", ""), fields,
                             subject_id or suggestion.get("subject_id"),
-                            suggestion.get("chapter_id"), material_id, result.get("error", ""))
+                            suggestion.get("chapter_id"), material_id, result.get("error", ""),
+                            points=result.get("points") or [])
 
     if result.get("error"):
         flash("识别没有完全成功：%s。可以在确认页手动补录。" % result["error"], "error")
@@ -269,7 +270,7 @@ def ocr_confirm(draft_id):
     if not draft:
         abort(404)
     candidates = knowledge_candidates(draft.get("question") or "", draft.get("answer") or "",
-                                      draft.get("subject_id"))
+                                      draft.get("subject_id"), stored=draft_points(draft))
     materials, knowledge = _link_options()
     return render_template(
         "review_ocr_confirm.html", page="review", draft=draft, candidates=candidates,

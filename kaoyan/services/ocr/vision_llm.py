@@ -14,18 +14,7 @@ import urllib.error
 import urllib.request
 
 from .base import OcrError, OcrProvider
-
-PROMPT = (
-    "请把这张学习资料图片里的文字尽可能完整地转成纯文本，保留原本的编号与分行，"
-    "不要添加解释、不要总结。如果图片中没有文字，返回空字符串。"
-)
-
-MISTAKE_PROMPT = (
-    "这是一张考研错题的照片。请整理成 JSON，只输出 JSON，不要解释、不要代码块：\n"
-    '{"question": "题干原文（含选项）", "answer": "答案与解析", "reason": "可能的错因，没有就留空", '
-    '"raw": "图片中的全部文字"}\n'
-    "要求：question 必须尽量完整；答案与解析放在 answer；如果图里没有答案就留空字符串。"
-)
+from .prompts import (KNOWLEDGE_POINTS_PROMPT, MISTAKE_PROMPT, TRANSCRIBE_PROMPT)
 
 
 class VisionLlmProvider(OcrProvider):
@@ -92,10 +81,21 @@ class VisionLlmProvider(OcrProvider):
             raise OcrError("视觉模型返回格式异常") from exc
 
     def recognize(self, image_path):
-        return self._chat(PROMPT, image_path)
+        return self._chat(TRANSCRIBE_PROMPT, image_path)
+
+    def recognize_points(self, image_path):
+        """结构化抽取知识点：返回 {points, raw}，points 为 [{title, content, ...}]。"""
+        data = _load_json(self._chat(KNOWLEDGE_POINTS_PROMPT, image_path))
+        if not isinstance(data, dict):
+            raise OcrError("视觉模型没有返回结构化结果")
+        points = _clean_points(data.get("points"))
+        raw = str(data.get("raw") or "").strip()
+        if not points and not raw:
+            raise OcrError("视觉模型没有返回知识点内容")
+        return {"points": points, "raw": raw}
 
     def recognize_mistake(self, image_path):
-        """结构化识别错题：返回 {question, answer, reason, raw}。"""
+        """结构化识别错题：返回 {question, answer, reason, points, raw}。"""
         text = self._chat(MISTAKE_PROMPT, image_path)
         data = _load_json(text)
         if not isinstance(data, dict):
@@ -104,7 +104,28 @@ class VisionLlmProvider(OcrProvider):
                   for key in ("question", "answer", "reason", "raw")}
         if not fields["question"] and not fields["raw"]:
             raise OcrError("视觉模型没有返回题干内容")
+        fields["points"] = _clean_points(data.get("points"))
         return fields
+
+
+def _clean_points(items):
+    """只保留结构合法的知识点，其余交给 point_filter 统一过滤。"""
+    points = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        points.append({
+            "title": title,
+            "content": str(item.get("content") or "").strip(),
+            "confidence": item.get("confidence"),
+            "basis": str(item.get("basis") or "").strip(),
+            "chapter_hint": str(item.get("chapter_hint") or "").strip(),
+        })
+    return points
+
 
 
 def _load_json(text):

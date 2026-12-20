@@ -7,7 +7,7 @@
 
 import re
 
-from .knowledge import extract_points
+from .knowledge import analyze_items, analyze_text
 from .ocr import get_provider, recognize_text
 from .ocr.base import OcrError
 
@@ -46,12 +46,12 @@ def _from_text(text):
 
 
 def _failed(message):
-    return {"question": "", "answer": "", "reason": "", "raw": "",
+    return {"question": "", "answer": "", "reason": "", "raw": "", "points": [],
             "provider": "", "error": message, "fallback": False}
 
 
 def recognize_mistake(image_path):
-    """返回 {question, answer, reason, raw, provider, error, fallback}。"""
+    """返回 {question, answer, reason, raw, points, provider, error, fallback}。"""
     provider = get_provider()
     structured = getattr(provider, "recognize_mistake", None)
 
@@ -83,17 +83,28 @@ def recognize_mistake(image_path):
         if not raw:
             raw = "\n".join(part for part in (question, answer) if part)
         return {"question": question, "answer": answer, "reason": reason, "raw": raw,
+                "points": fields.get("points") or [],
                 "provider": provider.name, "error": "", "fallback": False}
 
     text, error, used, _fallback = recognize_text(image_path)
     result = _from_text(text)
-    result.update({"provider": used.name, "error": error, "fallback": False})
+    result.update({"points": [], "provider": used.name, "error": error, "fallback": False})
     return result
 
 
-def knowledge_candidates(question, answer="", subject_id=None, limit=4):
-    """从题干与答案里抽「这道题考查的知识点」候选（走既有抽取 + 归类）。"""
+def knowledge_candidates(question, answer="", subject_id=None, limit=4, stored=None):
+    """归纳这道题考的是什么概念（教材级概念名），返回 {points, dropped, merged, source}。
+
+    stored 是识别时视觉模型给出的结构化结果；没有就按出口规则从题干文本里兜底。
+    """
+    if stored:
+        report = analyze_items(stored, subject_id, limit, no_target_into="题干")
+        report["source"] = "model"
+        return report
+
     text = "\n".join(part for part in (question, answer) if part)
     if not text.strip():
-        return []
-    return extract_points(text, subject_id)[:limit]
+        return {"points": [], "dropped": [], "merged": [], "source": "rules"}
+    report = analyze_text(text, subject_id, limit, no_target_into="题干")
+    report["source"] = "rules"
+    return report

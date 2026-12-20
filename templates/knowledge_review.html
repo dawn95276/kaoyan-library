@@ -64,6 +64,33 @@
 </div>
 {% endif %}
 
+{% if filtered.dropped or filtered.merged %}
+<details class="filter-report">
+  <summary>
+    {{ icon('filter', 13) }}
+    已过滤 {{ filtered.dropped|length }} 行、归并 {{ filtered.merged|length }} 行，没有单独成条
+  </summary>
+  <div class="filter-report-body">
+    {% if filtered.dropped %}
+    <p class="filter-report-title">被过滤的内容</p>
+    <ul class="help-list">
+      {% for item in filtered.dropped %}
+      <li>{{ item.text|truncate(48, True) }}<span class="filter-reason">（{{ item.reason }}）</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if filtered.merged %}
+    <p class="filter-report-title">去向</p>
+    <ul class="help-list">
+      {% for item in filtered.merged %}
+      <li>{{ item.text|truncate(36, True) }} → {{ item.into }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</details>
+{% endif %}
+
 <div class="review-layout">
   <aside class="review-left">
     <section class="panel tight">
@@ -107,9 +134,15 @@
         <article class="point-row" data-chapter="{{ p.chapter_id or '' }}" data-section="{{ p.section_id or '' }}">
           <header class="point-head">
             <span class="point-index">{{ loop.index }}</span>
+            {% if p.confidence == 'low' %}
+            <span class="confidence-badge is-low">{{ icon('sparkle', 11) }} 低置信，请核对</span>
+            {% elif p.confidence == 'high' %}
+            <span class="confidence-badge">{{ icon('check', 11) }} 高置信</span>
+            {% endif %}
             {% if p.score %}<span class="suggest-badge">{{ icon('sparkle', 12) }} 自动建议</span>{% endif %}
             <button type="button" class="icon-btn tiny remove-point" title="移除这条">{{ icon('x', 13) }}</button>
           </header>
+          {% if p.basis %}<p class="point-basis-line">依据：{{ p.basis }}</p>{% endif %}
           <div class="point-grid">
             <label class="span-2">标题<input type="text" name="title" value="{{ p.title }}" required></label>
             <label>科目<select name="subject_id" class="subject-select">{{ subject_options(p.subject_id) }}</select></label>
@@ -124,8 +157,8 @@
       {% if not points %}
       <div class="empty small">
         <span class="empty-icon">{{ icon('sparkle', 24) }}</span>
-        <h3>暂时没有抽取到知识点</h3>
-        <p>可以在左侧补充识别原文后重新抽取，或手动添加一条。</p>
+        <h3>暂时没有归纳出知识点</h3>
+        <p>题干、选项、引导语这类碎片不会单独成条。可以在左侧补充识别原文后重新抽取，或手动添加一条。</p>
       </div>
       {% endif %}
 

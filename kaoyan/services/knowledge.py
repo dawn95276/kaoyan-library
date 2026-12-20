@@ -6,6 +6,7 @@ import re
 
 from ..db import execute, query
 from ..utils import now_str
+from .point_filter import MAX_POINTS, build, normalize
 from .search import match_ids, remove as remove_index, sync_knowledge
 from .subjects import (children_of, get_subject_by_id, subject_scope,
                        subject_tree)
@@ -69,68 +70,74 @@ def classify(text, subject_id=None):
     return best
 
 
-NUMBER_MARKER = re.compile(
-    r"^(?:\d{1,2}\s*[.、)）]|[（(]\s*\d+\s*[）)]|[一二三四五六七八九十]{1,3}\s*、|[①②③④⑤⑥⑦⑧⑨⑩])"
-)
-NOISE = re.compile(r"^[\s\-—_=·.。]+$")
+def _chapter_by_hint(hint, subject_id=None):
+    """把模型给的章节名对到本地章节；对不上就交给关键词归类。"""
+    hint = (hint or "").strip()
+    if not hint:
+        return None
+    rows = chapter_rows()
+    if subject_id:
+        scope = {subject_id} | {child["id"] for child in children_of(subject_id)}
+        rows = [row for row in rows if row["subject_id"] in scope]
+    ordered = [row for row in rows if not row["parent_id"]] + \
+              [row for row in rows if row["parent_id"]]
+    for row in ordered:
+        if hint == row["name"] or hint in row["name"] or row["name"] in hint:
+            return {"subject_id": row["subject_id"],
+                    "chapter_id": row["parent_id"] or row["id"],
+                    "section_id": row["id"] if row["parent_id"] else None}
+    return None
 
 
-def extract_points(raw_text, subject_id=None):
-    """把 OCR 文本切成若干条知识点，并逐条给出归类建议。"""
-    if not raw_text or not raw_text.strip():
-        return []
-
-    lines = [line.strip() for line in raw_text.replace("\r\n", "\n").split("\n")]
-    chunks, current = [], []
-    for line in lines:
-        if not line or NOISE.match(line):
-            if current:
-                chunks.append(current)
-                current = []
-            continue
-        if NUMBER_MARKER.match(line) and current:
-            chunks.append(current)
-            current = [line]
-            continue
-        current.append(line)
-    if current:
-        chunks.append(current)
-
-    points = []
-    for chunk in chunks:
-        text = "\n".join(chunk).strip()
-        if len(text) < 6:
-            continue
-        first = chunk[0]
-        title = NUMBER_MARKER.sub("", first).strip() or first
-        title = title[:60]
-        content = text
+def _attach_suggestions(points, subject_id=None):
+    """补上科目 / 章节 / 小节建议：模型的章节名优先，其次关键词打分。"""
+    for point in points:
+        text = " ".join(part for part in (point.get("title"), point.get("content")) if part)
         suggestion = classify(text, subject_id)
-        points.append({
-            "title": title,
-            "content": content,
-            "subject_id": suggestion["subject_id"],
-            "chapter_id": suggestion["chapter_id"],
-            "section_id": suggestion["section_id"],
-            "score": suggestion["score"],
-        })
-        if len(points) >= 30:
-            break
+        hint = _chapter_by_hint(point.get("chapter_hint"), subject_id)
+        picked = hint or suggestion
+        point["subject_id"] = picked["subject_id"] or subject_id
+        point["chapter_id"] = picked["chapter_id"]
+        point["section_id"] = picked["section_id"]
+        point["score"] = suggestion["score"]
     return points
+
+
+def analyze_text(raw_text, subject_id=None, max_points=MAX_POINTS, no_target_into="识别原文"):
+    """纯文本 → {points, dropped, merged}（无大模型时的兜底路径）。"""
+    report = build(raw_text, max_points, no_target_into)
+    _attach_suggestions(report["points"], subject_id)
+    return report
+
+
+def analyze_items(items, subject_id=None, max_points=MAX_POINTS, no_target_into="识别原文"):
+    """模型给出的结构化知识点 → 同样过一遍出口规则。"""
+    report = normalize(items, max_points, no_target_into)
+    _attach_suggestions(report["points"], subject_id)
+    return report
+
+
+def extract_points(raw_text, subject_id=None, max_points=MAX_POINTS):
+    """把 OCR 文本切成若干条知识点，并逐条给出归类建议。"""
+    return analyze_text(raw_text, subject_id, max_points)["points"]
 
 
 def create_draft(image_path, provider, raw_text="", error="", subject_id=None,
                  material_id=None, source_type="image", batch_token=None,
-                 page_no=None, page_total=None, source_name=None):
-    """保存一次识别草稿（此时还不会写入知识点表）。"""
-    points = extract_points(raw_text, subject_id)
+                 page_no=None, page_total=None, source_name=None, points=None):
+    """保存一次识别草稿（此时还不会写入知识点表）。
+
+    points 不为空表示视觉模型已给出结构化知识点，仍会过一遍出口规则。
+    """
+    report = analyze_items(points, subject_id) if points else \
+        analyze_text(raw_text, subject_id)
     draft_id = execute(
         """INSERT INTO import_drafts (subject_id, material_id, image_path, raw_text, points_json,
                                       provider, source_type, batch_token, page_no, page_total,
                                       source_name, status, error, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
         (subject_id, material_id, image_path, raw_text,
-         json.dumps(points, ensure_ascii=False), provider, source_type, batch_token,
+         json.dumps(report, ensure_ascii=False), provider, source_type, batch_token,
          page_no, page_total, source_name, error, now_str()),
     )
     return draft_id
@@ -146,19 +153,29 @@ def refresh_draft(draft_id, raw_text, provider=None):
     draft = get_draft(draft_id)
     if not draft:
         return None
-    points = extract_points(raw_text, draft.get("subject_id"))
+    report = analyze_text(raw_text, draft.get("subject_id"))
     execute("""UPDATE import_drafts SET raw_text = ?, points_json = ?, provider = ?,
                       error = '', status = 'pending' WHERE id = ?""",
-            (raw_text, json.dumps(points, ensure_ascii=False),
+            (raw_text, json.dumps(report, ensure_ascii=False),
              provider or draft["provider"], draft_id))
-    return points
+    return report["points"]
+
+
+def draft_bundle(draft):
+    """草稿里保存的抽取结果：{points, dropped, merged}；兼容旧的纯列表格式。"""
+    try:
+        data = json.loads(draft.get("points_json") or "[]")
+    except ValueError:
+        data = []
+    if isinstance(data, dict):
+        return {"points": data.get("points") or [],
+                "dropped": data.get("dropped") or [],
+                "merged": data.get("merged") or []}
+    return {"points": data, "dropped": [], "merged": []}
 
 
 def draft_points(draft):
-    try:
-        return json.loads(draft.get("points_json") or "[]")
-    except ValueError:
-        return []
+    return draft_bundle(draft)["points"]
 
 
 def create_points(items, material_id=None, source="ocr", image_path=None):

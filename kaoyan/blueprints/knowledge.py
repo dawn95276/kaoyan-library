@@ -14,10 +14,10 @@ from flask import (Blueprint, abort, flash, redirect, render_template, request,
 from ..config import UPLOAD_DIR
 from ..db import query
 from ..services.knowledge import (chapter_options, confirm_draft, create_draft,
-                                  delete_point, draft_points, get_draft,
+                                  delete_point, draft_bundle, draft_points, get_draft,
                                   knowledge_stats, list_points, refresh_draft,
                                   update_point)
-from ..services.ocr import provider_status, recognize_text
+from ..services.ocr import provider_status, recognize_points
 from ..services.pdf_import import (parse_page_range, pdf_page_count,
                                    render_pages)
 from ..services.review import cards_for_point, today_iso
@@ -33,11 +33,6 @@ MAX_PDF_PAGES = 20
 
 
 # ------------------------------------------------------------------ 通用工具
-
-def _ocr_with_fallback(abs_path):
-    """返回 (文本, 错误, 实际 provider, 是否降级)。"""
-    return recognize_text(abs_path)
-
 
 def _relative(abs_path):
     return os.path.relpath(abs_path, DATA_ROOT).replace("\\", "/")
@@ -125,16 +120,16 @@ def scan():
     abs_path = os.path.join(KNOWLEDGE_DIR, stored_name)
     storage.save(abs_path)
 
-    raw_text, error, provider, fallback = _ocr_with_fallback(abs_path)
+    points, raw_text, provider, error, fallback = recognize_points(abs_path)
     subject_id = request.form.get("subject_id", type=int)
     material_id = request.form.get("material_id", type=int)
     draft_id = create_draft(_relative(abs_path), provider.name, raw_text, error,
                             subject_id, material_id=material_id,
-                            source_type="image", source_name=original)
+                            source_type="image", source_name=original, points=points)
 
     if error:
         flash("识别没有完成：%s。可以在确认页手动补录文字。" % error, "error")
-    elif not raw_text.strip():
+    elif not (raw_text.strip() or points):
         flash("没有从图片中识别到文字，可以在确认页手动补录。", "error")
     elif fallback:
         flash("视觉模型不可用，已自动改用本地 OCR 识别，请核对结果。", "error")
@@ -202,10 +197,11 @@ def pdf_scan():
 
     subject_id = request.form.get("subject_id", type=int)
     for page_no, image_path in images:
-        raw_text, error, provider, _fallback = _ocr_with_fallback(image_path)
+        points, raw_text, provider, error, _fallback = recognize_points(image_path)
         create_draft(_relative(image_path), provider.name, raw_text, error, subject_id,
                      material_id=material_id, source_type="pdf", batch_token=batch_token,
-                     page_no=page_no, page_total=total_pages, source_name=source_name)
+                     page_no=page_no, page_total=total_pages, source_name=source_name,
+                     points=points)
 
     flash("已拆出 %d 页并完成识别，请逐页确认" % len(images), "success")
     return redirect(url_for("knowledge.batch", token=batch_token))
@@ -234,9 +230,10 @@ def review(draft_id):
     draft = get_draft(draft_id)
     if not draft:
         abort(404)
+    bundle = draft_bundle(draft)
     return render_template(
         "knowledge_review.html", page="knowledge",
-        draft=draft, points=draft_points(draft),
+        draft=draft, points=bundle["points"], filtered=bundle,
         subjects=subject_tree(),
         chapter_data=chapter_options(),
         ocr=provider_status(),
