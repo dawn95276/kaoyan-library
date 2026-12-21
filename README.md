@@ -4,7 +4,7 @@
 
 ## 下载
 
-只想直接用的话，去 [Releases](https://github.com/dawn95276/kaoyan-library/releases/latest) 下载最新发布包 `kaoyan-library-v1.0.2.zip`，解压后双击里面的 `首次安装.bat`，脚本会检查 Python、装依赖并启动应用。
+只想直接用的话，去 [Releases](https://github.com/dawn95276/kaoyan-library/releases/latest) 下载最新发布包 `kaoyan-library-v1.0.3.zip`，解压后双击里面的 `首次安装.bat`，脚本会检查 Python、装依赖并启动应用。
 
 - **发布包（Releases 里的 zip）**：对应打好的版本 tag，内容只有项目源码 + `首次安装.bat`，不含 `data/`、`logs/`、`config.local.json`、`__pycache__` 与 `.git`，可以直接当成品用。
 - **Code → Download ZIP（源码 ZIP）**：只是当前分支的源码快照，没有版本号与发布说明，可能包含尚未发布的改动；需要自己按下面的「启动」手动装依赖。

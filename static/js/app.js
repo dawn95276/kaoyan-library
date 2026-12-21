@@ -164,6 +164,54 @@
     });
 
     input.addEventListener("change", function () { showPicked(input.files); });
+
+    /* Ctrl+V 粘贴截图：填进同一个 file input，走同一套预览与提交流程 */
+    function clipboardImages(event) {
+      var items = (event.clipboardData && event.clipboardData.items) || [];
+      var files = [];
+      for (var i = 0; i < items.length; i += 1) {
+        if (items[i].kind !== "file") continue;
+        var file = items[i].getAsFile();
+        if (file && /^image\//.test(file.type || "")) files.push(file);
+      }
+      return files;
+    }
+
+    function acceptFiles(files, source) {
+      if (!files || !files.length) return;
+      var transfer = new DataTransfer();
+      /* 单张上传的输入框只保留第一张，连续粘贴以最后一次为准 */
+      var limit = input.multiple ? files.length : 1;
+      for (var i = 0; i < limit; i += 1) transfer.items.add(files[i]);
+      try {
+        input.files = transfer.files;
+      } catch (error) {
+        return;
+      }
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      showPicked(input.files);
+      if (source === "paste" && picked) {
+        picked.textContent = "已接收粘贴的图片：" + (input.files[0] ? input.files[0].name : "");
+      }
+    }
+
+    document.addEventListener("paste", function (event) {
+      if (event.defaultPrevented) return;
+      /* 上传资料的弹窗里也有 dropzone：只由当前可见的那个接管 */
+      if (!zone.isConnected || !zone.getClientRects().length) return;
+      var target = event.target;
+      if (target) {
+        if (target.isContentEditable) return;
+        if (target.tagName === "TEXTAREA") return;
+        if (target.tagName === "INPUT" &&
+            ["text", "search", "email", "url", "password", "number", "tel"]
+              .indexOf(target.type) >= 0) return;
+      }
+      var files = clipboardImages(event);
+      if (!files.length) return;
+      event.preventDefault();
+      acceptFiles(files, "paste");
+    });
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".dropzone"), initDropzone);

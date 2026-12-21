@@ -28,10 +28,11 @@
     <label class="dropzone knowledge-drop" id="reviewDropzone">
       <input type="file" name="image" id="reviewImage" accept="image/*" required>
       <span class="dropzone-icon">{{ icon('upload', 24) }}</span>
-      <strong>拖拽图片到这里，或点击选择</strong>
-      <small>支持 png / jpg / webp / bmp，单张识别效果最好</small>
+      <strong>拖拽图片到这里、点击选择，或直接 Ctrl+V 粘贴</strong>
+      <small>支持 png / jpg / webp / bmp，单张识别效果最好；QQ 截图后直接粘贴即可</small>
       <span class="file-picked" id="reviewPicked"></span>
     </label>
+    <p class="field-hint">粘贴后先看预览和文件名，确认无误再点「开始识别」；连续粘贴以最后一张为准。</p>
 
     <div class="field">
       <label>限定科目 <span class="optional">（可选，留空则自动判断）</span></label>
