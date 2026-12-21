@@ -98,7 +98,49 @@
     var picked = zone.querySelector(".file-picked");
     var depth = 0;
 
+    var thumbList = zone.querySelector("[data-thumb-list]");
+    var pasteArea = zone.querySelector("[data-paste-area]");
+    var objectUrl = null;
+
+    function clearFiles() {
+      input.value = "";
+      try {
+        input.files = new DataTransfer().files;
+      } catch (error) {
+        /* 老浏览器清不掉就只清预览 */
+      }
+      showPicked(null);
+    }
+
+    function renderThumbs() {
+      if (!thumbList) return;
+      thumbList.innerHTML = "";
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      var file = input.files && input.files[0];
+      if (!file) return;
+      objectUrl = URL.createObjectURL(file);
+      var item = document.createElement("span");
+      item.className = "thumb-item";
+      var image = document.createElement("img");
+      image.src = objectUrl;
+      image.alt = file.name;
+      image.setAttribute("data-zoom", objectUrl);
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "thumb-remove";
+      button.title = "移除这张图片";
+      button.textContent = "×";
+      button.addEventListener("click", clearFiles);
+      item.appendChild(image);
+      item.appendChild(button);
+      thumbList.appendChild(item);
+    }
+
     function showPicked(files) {
+      renderThumbs();
       if (!picked) return;
       if (!files || !files.length) { picked.textContent = ""; return; }
       if (files.length === 1) {
@@ -195,23 +237,36 @@
       }
     }
 
-    document.addEventListener("paste", function (event) {
-      if (event.defaultPrevented) return;
-      /* 上传资料的弹窗里也有 dropzone：只由当前可见的那个接管 */
-      if (!zone.isConnected || !zone.getClientRects().length) return;
-      var target = event.target;
-      if (target) {
-        if (target.isContentEditable) return;
-        if (target.tagName === "TEXTAREA") return;
-        if (target.tagName === "INPUT" &&
-            ["text", "search", "email", "url", "password", "number", "tel"]
-              .indexOf(target.type) >= 0) return;
-      }
+    function takePaste(event) {
       var files = clipboardImages(event);
-      if (!files.length) return;
+      if (!files.length) return false;
       event.preventDefault();
       acceptFiles(files, "paste");
-    });
+      return true;
+    }
+
+    if (pasteArea) {
+      /* 有专门的粘贴框：只在这个框里接管，其他输入框的文本粘贴不受影响 */
+      pasteArea.addEventListener("paste", function (event) { takePaste(event); });
+      pasteArea.addEventListener("input", function () {
+        if (pasteArea.value) pasteArea.value = "";
+      });
+    } else {
+      document.addEventListener("paste", function (event) {
+        if (event.defaultPrevented) return;
+        /* 上传资料的弹窗里也有 dropzone：只由当前可见的那个接管 */
+        if (!zone.isConnected || !zone.getClientRects().length) return;
+        var target = event.target;
+        if (target) {
+          if (target.isContentEditable) return;
+          if (target.tagName === "TEXTAREA") return;
+          if (target.tagName === "INPUT" &&
+              ["text", "search", "email", "url", "password", "number", "tel"]
+                .indexOf(target.type) >= 0) return;
+        }
+        takePaste(event);
+      });
+    }
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".dropzone"), initDropzone);

@@ -30,13 +30,18 @@
 <div class="import-layout">
   <form class="panel import-card" id="scanForm" action="{{ url_for('knowledge.scan') }}" method="post" enctype="multipart/form-data">
     <h2>选择一张图片</h2>
-    <label class="dropzone knowledge-drop" id="imageDropzone">
-      <input type="file" name="image" id="knowledgeImage" accept="image/*" required>
-      <span class="dropzone-icon">{{ icon('upload', 24) }}</span>
-      <strong>拖拽图片到这里，或点击选择</strong>
-      <small>建议使用清晰、光线均匀的截图或拍照，单张效果最好</small>
-      <span class="file-picked" id="imagePicked"></span>
-    </label>
+    <div class="dropzone paste-zone" id="imageDropzone">
+      <input type="file" name="image" id="knowledgeImage" accept="image/*" hidden>
+      <textarea class="paste-area" id="knowledgePaste" data-paste-area rows="2"
+                placeholder="光标放在这里，Ctrl+V 粘贴截图"></textarea>
+      <p class="paste-hint">{{ icon('sparkle', 13) }} 在框里 Ctrl+V 粘贴，或把图片拖进来；这里只收图片，打的字会被忽略</p>
+      <div class="paste-actions">
+        <label class="btn btn-ghost btn-sm" for="knowledgeImage">{{ icon('upload', 15) }} 选择文件</label>
+        <span class="file-picked" id="imagePicked"></span>
+      </div>
+      <div class="thumb-strip" data-thumb-list></div>
+    </div>
+    <p class="field-hint">建议使用清晰、光线均匀的截图或拍照，单张效果最好；再粘一次会替换掉上一张。</p>
 
     <div class="field">
       <label>限定科目 <span class="optional">（可选，留空则由系统自动判断）</span></label>

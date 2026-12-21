@@ -2111,6 +2111,105 @@ body.is-zoomed { overflow: hidden; }
   cursor: zoom-in;
 }
 
+/* ------------------------------------------- 上传区：可聚焦粘贴框 + 缩略图 */
+.paste-zone {
+  display: block;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel-2);
+  cursor: text;
+  transition: border-color .16s, box-shadow .16s, background .16s;
+}
+.paste-zone.is-drag,
+.paste-zone:focus-within {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, .03);
+}
+.paste-area {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  resize: vertical;
+}
+.paste-area:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.paste-area::placeholder { color: var(--faint); }
+.paste-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 7px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.paste-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+.paste-actions .btn { cursor: pointer; }
+.paste-actions .file-picked {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thumb-strip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+.thumb-strip:empty { display: none; }
+.thumb-item {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.thumb-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  cursor: zoom-in;
+}
+.thumb-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.thumb-remove:hover { background: rgba(0, 0, 0, .75); }
+
 @media (max-width: 680px) {
   .item-thumb { width: 54px; height: 54px; }
   .point-filter-bar { align-items: flex-start; }
