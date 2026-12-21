@@ -1,0 +1,23 @@
+<div class="attach-zone" data-attach
+     data-input="{{ zone_input }}"
+     data-append-to="{{ zone_append_to or '' }}"
+     data-card="{{ zone_card or '' }}"
+     data-draft="{{ zone_draft or '' }}"
+     data-token="{{ zone_token or '' }}"
+     data-upload="{{ url_for('review.upload_attachment') }}">
+  <div class="attach-head">
+    <span>{{ icon('upload', 12) }} {{ zone_label }}</span>
+    <small>在框里 Ctrl+V 粘贴，或把图片拖进来，可多张</small>
+  </div>
+  {% if not zone_append_to %}
+  <div class="attach-list" data-attach-list id="{{ zone_list_id or '' }}">
+    {% for item in zone_attachments %}
+    <figure class="attach-item">
+      <img src="{{ url_for('review.attachment_image', att_id=item.id) }}" alt="附图" data-zoom>
+      <button class="attach-remove" type="button" data-attach-id="{{ item.id }}" title="移除这张">×</button>
+    </figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <p class="attach-hint" data-attach-hint hidden></p>
+</div>

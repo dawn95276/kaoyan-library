@@ -31,12 +31,18 @@
     </header>
     <div class="stack-form">
       <label>题干 <em>*</em>
-        <textarea name="question" rows="5" required
+        <textarea name="question" id="ocrQuestion" rows="5" required
                   placeholder="识别不到就手填，例如：求 lim(x→0) (1-cos x)/x²">{{ draft.question }}</textarea>
       </label>
+      {% with zone_input='#ocrQuestion', zone_label='题干附图', zone_attachments=[], zone_card=None, zone_draft=draft.id, zone_token=None, zone_append_to='#ocrAnswerAttach' %}
+        {% include '_attach_zone.html' %}
+      {% endwith %}
       <label>答案 / 解析
-        <textarea name="answer" rows="6" placeholder="正确答案与关键步骤">{{ draft.answer }}</textarea>
+        <textarea name="answer" id="ocrAnswer" rows="6" placeholder="正确答案与关键步骤">{{ draft.answer }}</textarea>
       </label>
+      {% with zone_input='#ocrAnswer', zone_label='答案附图', zone_attachments=attachments, zone_card=None, zone_draft=draft.id, zone_token=None, zone_list_id='ocrAnswerAttach' %}
+        {% include '_attach_zone.html' %}
+      {% endwith %}
       <label>错因
         <textarea name="reason" rows="3" placeholder="例如：等价无穷小替换用错">{{ draft.reason }}</textarea>
       </label>

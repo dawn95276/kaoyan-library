@@ -350,4 +350,122 @@
       if (event.key === "Escape") hide();
     });
   })();
+
+  /* ------------------------------------------- 答案 / 题干附图（粘贴、拖入） */
+  (function () {
+    var zones = document.querySelectorAll("[data-attach]");
+    if (!zones.length) return;
+
+    Array.prototype.forEach.call(zones, function (zone) {
+      var input = document.querySelector(zone.getAttribute("data-input") || "");
+      var appendTo = zone.getAttribute("data-append-to") || "";
+      var list = appendTo ? document.querySelector(appendTo)
+                          : zone.querySelector("[data-attach-list]");
+      var hint = zone.querySelector("[data-attach-hint]");
+      var uploadUrl = zone.getAttribute("data-upload");
+      if (!input || !list || !uploadUrl) return;
+
+      function say(text) {
+        if (!hint) return;
+        hint.hidden = !text;
+        hint.textContent = text || "";
+      }
+
+      function append(items) {
+        (items || []).forEach(function (item) {
+          var figure = document.createElement("figure");
+          figure.className = "attach-item";
+          var image = document.createElement("img");
+          image.alt = "附图";
+          image.src = item.url;
+          image.setAttribute("data-zoom", item.url);
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "attach-remove";
+          button.title = "移除这张";
+          button.setAttribute("data-attach-id", item.id);
+          button.textContent = "×";
+          figure.appendChild(image);
+          figure.appendChild(button);
+          list.appendChild(figure);
+        });
+      }
+
+      function upload(files) {
+        var images = Array.prototype.filter.call(files, function (file) {
+          return file && /^image\//.test(file.type || "");
+        });
+        if (!images.length) return;
+        var form = new FormData();
+        images.forEach(function (file) {
+          form.append("image", file, file.name || "pasted.png");
+        });
+        var cardId = zone.getAttribute("data-card");
+        var draftId = zone.getAttribute("data-draft");
+        var token = zone.getAttribute("data-token");
+        if (cardId) form.append("card_id", cardId);
+        if (draftId) form.append("draft_id", draftId);
+        if (token) form.append("token", token);
+        say("正在保存图片…");
+        fetch(uploadUrl, { method: "POST", body: form, credentials: "same-origin" })
+          .then(function (response) { return response.json(); })
+          .then(function (data) {
+            if (!data.ok) { say(data.error || "图片没能保存"); return; }
+            append(data.items);
+            say("");
+          })
+          .catch(function () { say("图片没能保存，请再试一次"); });
+      }
+
+      input.addEventListener("paste", function (event) {
+        var clipboard = event.clipboardData;
+        if (!clipboard || !clipboard.items) return;
+        var files = [];
+        Array.prototype.forEach.call(clipboard.items, function (item) {
+          if (item.kind !== "file") return;
+          var file = item.getAsFile();
+          if (file) files.push(file);
+        });
+        if (!files.length) return;
+        event.preventDefault();
+        upload(files);
+      });
+
+      ["dragenter", "dragover"].forEach(function (name) {
+        input.addEventListener(name, function (event) {
+          if (event.dataTransfer && event.dataTransfer.types.indexOf("Files") < 0) return;
+          event.preventDefault();
+          zone.classList.add("is-dragging");
+        });
+      });
+      ["dragleave", "dragend", "drop"].forEach(function (name) {
+        input.addEventListener(name, function () { zone.classList.remove("is-dragging"); });
+      });
+      input.addEventListener("drop", function (event) {
+        var files = event.dataTransfer && event.dataTransfer.files;
+        if (!files || !files.length) return;
+        event.preventDefault();
+        upload(files);
+      });
+
+      if (appendTo || list.getAttribute("data-bound") === "1") return;
+      list.setAttribute("data-bound", "1");
+      list.addEventListener("click", function (event) {
+        var target = event.target;
+        if (!target || typeof target.closest !== "function") return;
+        var button = target.closest("[data-attach-id]");
+        if (!button) return;
+        event.preventDefault();
+        fetch("/review/attachments/" + button.getAttribute("data-attach-id") + "/delete",
+              { method: "POST", credentials: "same-origin" })
+          .then(function (response) { return response.json(); })
+          .then(function (data) {
+            if (!data.ok) { say("移除失败，请重试"); return; }
+            var figure = button.closest(".attach-item");
+            if (figure) figure.remove();
+          })
+          .catch(function () { say("移除失败，请重试"); });
+      });
+    });
+  })();
 })();

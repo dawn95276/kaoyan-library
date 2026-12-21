@@ -16,7 +16,7 @@ from datetime import datetime
 from .config import CHAPTER_SEED, CHAPTER_SEED_VERSION, DATA_DIR, DB_PATH, MATH2_EXCLUDE
 
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 
 # 旧版本曾内置过真实姓名 / 院校。升级时要把这两项换回中性占位，
 # 这里只保存旧值的 SHA-256，源码与仓库里不再出现真实个人信息。
@@ -120,6 +120,17 @@ NEW_TABLES = {
             tokenize = 'trigram'
         )
     """,
+    "review_attachments": """
+        CREATE TABLE IF NOT EXISTS review_attachments (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            card_id    INTEGER REFERENCES review_cards(id) ON DELETE CASCADE,
+            draft_id   INTEGER REFERENCES review_drafts(id) ON DELETE CASCADE,
+            token      TEXT,
+            image_path TEXT NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+    """,
 }
 
 # 新增索引：(索引名, DDL)
@@ -136,6 +147,12 @@ NEW_INDEXES = [
                                 "ON review_drafts(status, created_at)"),
     ("idx_card_points_point", "CREATE INDEX IF NOT EXISTS idx_card_points_point "
                               "ON review_card_points(point_id)"),
+    ("idx_attach_card", "CREATE INDEX IF NOT EXISTS idx_attach_card "
+                        "ON review_attachments(card_id)"),
+    ("idx_attach_draft", "CREATE INDEX IF NOT EXISTS idx_attach_draft "
+                         "ON review_attachments(draft_id)"),
+    ("idx_attach_token", "CREATE INDEX IF NOT EXISTS idx_attach_token "
+                         "ON review_attachments(token)"),
 ]
 
 

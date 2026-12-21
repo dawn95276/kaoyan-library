@@ -8,19 +8,21 @@
 """
 
 import os
+import uuid
 
-from flask import (Blueprint, abort, flash, redirect, render_template, request,
+from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, request,
                    send_file, url_for)
 
 from ..db import query
 from ..services.chapters import leaf_subjects
 from ..services.knowledge import chapter_options, classify
 from ..services.ocr import provider_status
-from ..services.review import (RESULT_LABELS, RESULT_ORDER, add_card,
-                               archive_card, card_logs, card_points, confirm_draft,
-                               create_draft, delete_card, discard_draft, draft_points,
-                               due_count, get_card, get_draft, image_abs, list_cards,
-                               next_due_card, purge_stale_drafts, stage_label,
+from ..services.review import (RESULT_LABELS, RESULT_ORDER, add_attachment, add_card,
+                               archive_card, attachments_of, card_logs, card_points,
+                               confirm_draft, create_draft, delete_attachment, delete_card,
+                               discard_draft, draft_points, due_count, get_card, get_draft,
+                               image_abs, link_attachments, list_cards, next_due_card,
+                               purge_attachments, purge_stale_drafts, stage_label,
                                store_image, update_card)
 from ..services.review import review_card as record_review
 from ..services.review import review_stats
@@ -59,11 +61,13 @@ def _points_map(card_ids):
 def _render_form(card, is_new):
     materials, knowledge = _link_options()
     linked = [] if is_new else card_points(card["id"])
+    attachments = [] if is_new else attachments_of(card_id=card["id"])
     return render_template(
         "review_card_edit.html", page="review", card=card, is_new=is_new,
         subjects=leaf_subjects(), chapter_data=chapter_options(),
         materials=materials, knowledge=knowledge, linked_points=linked,
         logs=[] if is_new else card_logs(card["id"]),
+        attachments=attachments, attach_token=uuid.uuid4().hex,
     )
 
 
@@ -177,9 +181,50 @@ def save_card():
         update_card(card_id, **payload)
         flash("错题已更新，复习进度保持不变", "success")
     else:
-        add_card(**payload)
+        card_id = add_card(**payload)
+        link_attachments(card_id, token=(request.form.get("attach_token") or "").strip() or None)
         flash("错题已加入错题本，今天就能复习", "success")
     return redirect(request.form.get("next") or url_for("review.index"))
+
+
+@bp.route("/review/attachments/upload", methods=["POST"])
+def upload_attachment():
+    """粘贴 / 拖入的附图：只存文件，不做识别。"""
+    files = [item for item in request.files.getlist("image") if item and item.filename]
+    if not files:
+        return jsonify({"ok": False, "error": "没有收到图片"}), 400
+    card_id = request.form.get("card_id", type=int)
+    draft_id = request.form.get("draft_id", type=int)
+    token = (request.form.get("token") or "").strip() or None
+    if not (card_id or draft_id or token):
+        return jsonify({"ok": False, "error": "缺少附件归属"}), 400
+    saved = []
+    for storage in files:
+        try:
+            saved.append(add_attachment(storage, card_id=card_id, draft_id=draft_id,
+                                        token=token))
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+    return jsonify({"ok": True, "items": [
+        {"id": item["id"], "name": item["name"],
+         "url": url_for("review.attachment_image", att_id=item["id"])}
+        for item in saved]})
+
+
+@bp.route("/review/attachments/<int:att_id>/delete", methods=["POST"])
+def remove_attachment(att_id):
+    return jsonify({"ok": delete_attachment(att_id)})
+
+
+@bp.route("/review/attachments/<int:att_id>/image")
+def attachment_image(att_id):
+    row = query("SELECT image_path FROM review_attachments WHERE id = ?", (att_id,), one=True)
+    if not row:
+        abort(404)
+    abs_path = image_abs(row["image_path"])
+    if not abs_path or not os.path.exists(abs_path):
+        abort(404)
+    return send_file(abs_path, conditional=True)
 
 
 @bp.route("/review/cards/<int:card_id>/delete", methods=["POST"])
@@ -216,6 +261,7 @@ def card_image(card_id):
 @bp.route("/review/cards/ocr")
 def ocr_upload():
     purge_stale_drafts()
+    purge_attachments()
     return render_template("review_ocr_upload.html", page="review",
                            subjects=leaf_subjects(), ocr=provider_status(),
                            stats=review_stats())
@@ -276,6 +322,7 @@ def ocr_confirm(draft_id):
         "review_ocr_confirm.html", page="review", draft=draft, candidates=candidates,
         subjects=leaf_subjects(), chapter_data=chapter_options(),
         materials=materials, knowledge_points=knowledge,
+        attachments=attachments_of(draft_id=draft_id),
         ocr=provider_status(), stats=review_stats(),
     )
 
@@ -386,6 +433,7 @@ def session():
 
     card["stage_label"] = stage_label(card)
     context["points"] = card_points(card["id"])
+    context["attachments"] = attachments_of(card_id=card["id"])
     if card["material_id"]:
         context["material"] = query("SELECT id, title FROM materials WHERE id = ?",
                                     (card["material_id"],), one=True)

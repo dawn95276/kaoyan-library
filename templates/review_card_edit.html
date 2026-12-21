@@ -17,15 +17,22 @@
 <div class="settings-grid">
   <form class="panel" method="post" action="{{ url_for('review.save_card') }}" id="cardForm">
     {% if card.id %}<input type="hidden" name="id" value="{{ card.id }}">{% endif %}
+    <input type="hidden" name="attach_token" value="{{ attach_token }}">
     <header class="panel-head"><h2>{{ '新错题' if is_new else '错题 #' ~ card.id }}</h2></header>
     <div class="stack-form">
       <label>题干 <em>*</em>
-        <textarea name="question" rows="4" required
+        <textarea name="question" id="questionBox" rows="4" required
                   placeholder="抄题干或写清题号，例如：求 lim(x→0) (1-cos x)/x²">{{ card.question }}</textarea>
       </label>
+      {% with zone_input='#questionBox', zone_label='题干附图', zone_attachments=[], zone_card=card.id, zone_draft=None, zone_token=attach_token, zone_append_to='#answerAttach' %}
+        {% include '_attach_zone.html' %}
+      {% endwith %}
       <label>答案 / 解析
-        <textarea name="answer" rows="5" placeholder="正确答案与关键步骤（复习时用来核对）">{{ card.answer }}</textarea>
+        <textarea name="answer" id="answerBox" rows="5" placeholder="正确答案与关键步骤（复习时用来核对）">{{ card.answer }}</textarea>
       </label>
+      {% with zone_input='#answerBox', zone_label='答案附图', zone_attachments=attachments, zone_card=card.id, zone_draft=None, zone_token=attach_token, zone_list_id='answerAttach' %}
+        {% include '_attach_zone.html' %}
+      {% endwith %}
       <label>错因
         <textarea name="reason" rows="3" placeholder="例如：等价无穷小替换用错，忽略了加减法不能直接替换">{{ card.reason }}</textarea>
       </label>

@@ -71,6 +71,78 @@ def remove_image(rel_path):
             pass
 
 
+# ------------------------------------------------------------ 答案 / 题干附图
+
+def _path_shared(rel_path):
+    """同一张图可能被错题原图、草稿、附图同时引用，全部不用了才删文件。"""
+    if not rel_path:
+        return True
+    for sql in ("SELECT COUNT(*) c FROM review_attachments WHERE image_path = ?",
+                "SELECT COUNT(*) c FROM review_cards WHERE image_path = ?",
+                "SELECT COUNT(*) c FROM review_drafts WHERE image_path = ?"):
+        if query(sql, (rel_path,), one=True)["c"]:
+            return True
+    return False
+
+
+def _owner_sql(card_id=None, draft_id=None, token=None):
+    return ("card_id IS ? AND draft_id IS ? AND token IS ?", (card_id, draft_id, token))
+
+
+def attachments_of(card_id=None, draft_id=None, token=None):
+    sql, args = _owner_sql(card_id, draft_id, token)
+    return [dict(row) for row in query(
+        "SELECT id, image_path FROM review_attachments WHERE %s ORDER BY sort_order, id" % sql,
+        args)]
+
+
+def add_attachment(storage, card_id=None, draft_id=None, token=None):
+    """保存一张附图；返回 {id, image_path, name}，不触发 OCR。"""
+    rel_path, original = store_image(storage)
+    sql, args = _owner_sql(card_id, draft_id, token)
+    order = query("SELECT COALESCE(MAX(sort_order), 0) AS n FROM review_attachments "
+                  "WHERE %s" % sql, args, one=True)["n"] + 1
+    att_id = execute(
+        """INSERT INTO review_attachments (card_id, draft_id, token, image_path,
+                                           sort_order, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (card_id, draft_id, token, rel_path, order, now_str()))
+    return {"id": att_id, "image_path": rel_path, "name": original}
+
+
+def delete_attachment(att_id):
+    row = query("SELECT image_path FROM review_attachments WHERE id = ?", (att_id,), one=True)
+    if not row:
+        return False
+    execute("DELETE FROM review_attachments WHERE id = ?", (att_id,))
+    if not _path_shared(row["image_path"]):
+        remove_image(row["image_path"])
+    return True
+
+
+def link_attachments(card_id, draft_id=None, token=None):
+    """把暂存附图挂到错题上（保存新题 / 确认草稿时调用）。"""
+    if draft_id:
+        execute("UPDATE review_attachments SET card_id = ?, draft_id = NULL "
+                "WHERE draft_id = ? AND card_id IS NULL", (card_id, draft_id))
+    if token:
+        execute("UPDATE review_attachments SET card_id = ?, token = NULL "
+                "WHERE token = ? AND card_id IS NULL", (card_id, token))
+
+
+def drop_draft_attachments(draft_id):
+    for row in attachments_of(draft_id=draft_id):
+        delete_attachment(row["id"])
+
+
+def purge_attachments(days=STALE_DRAFT_DAYS):
+    """清理长期没有保存的暂存附图。"""
+    limit = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    for row in query("SELECT id FROM review_attachments "
+                     "WHERE card_id IS NULL AND created_at < ?", (limit,)):
+        delete_attachment(row["id"])
+
+
 # ------------------------------------------------------------------ 错题增删改
 
 def add_card(subject_id=None, chapter_id=None, material_id=None, knowledge_id=None,
@@ -106,13 +178,14 @@ def update_card(card_id, subject_id=None, chapter_id=None, material_id=None,
 
 def delete_card(card_id):
     card = query("SELECT image_path FROM review_cards WHERE id = ?", (card_id,), one=True)
+    attachments = attachments_of(card_id=card_id)
+    execute("DELETE FROM review_attachments WHERE card_id = ?", (card_id,))
     execute("DELETE FROM review_cards WHERE id = ?", (card_id,))
-    if card and card["image_path"]:
-        # 同一张图被多道题引用时保留文件
-        shared = query("SELECT COUNT(*) AS c FROM review_cards WHERE image_path = ?",
-                       (card["image_path"],), one=True)["c"]
-        if not shared:
-            remove_image(card["image_path"])
+    for item in attachments:
+        if not _path_shared(item["image_path"]):
+            remove_image(item["image_path"])
+    if card and card["image_path"] and not _path_shared(card["image_path"]):
+        remove_image(card["image_path"])
 
 
 def get_card(card_id):
@@ -358,12 +431,10 @@ def discard_draft(draft_id):
     draft = get_draft(draft_id)
     if not draft:
         return
+    drop_draft_attachments(draft_id)
     execute("DELETE FROM review_drafts WHERE id = ?", (draft_id,))
-    if draft["image_path"]:
-        shared = query("SELECT COUNT(*) AS c FROM review_cards WHERE image_path = ?",
-                       (draft["image_path"],), one=True)["c"]
-        if not shared:
-            remove_image(draft["image_path"])
+    if draft["image_path"] and not _path_shared(draft["image_path"]):
+        remove_image(draft["image_path"])
 
 
 def confirm_draft(draft_id, payload, point_ids=None):
@@ -383,6 +454,7 @@ def confirm_draft(draft_id, payload, point_ids=None):
         point_ids=point_ids,
     )
     execute("UPDATE review_drafts SET status = 'confirmed' WHERE id = ?", (draft_id,))
+    link_attachments(card_id, draft_id=draft_id)
     return card_id
 
 
