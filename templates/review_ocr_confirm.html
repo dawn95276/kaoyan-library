@@ -34,13 +34,13 @@
         <textarea name="question" id="ocrQuestion" rows="5" required
                   placeholder="识别不到就手填，例如：求 lim(x→0) (1-cos x)/x²">{{ draft.question }}</textarea>
       </label>
-      {% with zone_input='#ocrQuestion', zone_label='题干附图', zone_attachments=[], zone_card=None, zone_draft=draft.id, zone_token=None, zone_append_to='#ocrAnswerAttach' %}
+      {% with zone_input='#ocrQuestion', zone_label='题干附图', zone_slot='question', zone_attachments=question_attachments, zone_card=None, zone_draft=draft.id, zone_token=None %}
         {% include '_attach_zone.html' %}
       {% endwith %}
       <label>答案 / 解析
         <textarea name="answer" id="ocrAnswer" rows="6" placeholder="正确答案与关键步骤">{{ draft.answer }}</textarea>
       </label>
-      {% with zone_input='#ocrAnswer', zone_label='答案附图', zone_attachments=attachments, zone_card=None, zone_draft=draft.id, zone_token=None, zone_list_id='ocrAnswerAttach' %}
+      {% with zone_input='#ocrAnswer', zone_label='答案附图', zone_slot='answer', zone_attachments=attachments, zone_card=None, zone_draft=draft.id, zone_token=None %}
         {% include '_attach_zone.html' %}
       {% endwith %}
       <label>错因

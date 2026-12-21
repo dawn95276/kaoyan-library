@@ -17,13 +17,13 @@ from ..db import query
 from ..services.chapters import leaf_subjects
 from ..services.knowledge import chapter_options, classify
 from ..services.ocr import provider_status
-from ..services.review import (RESULT_LABELS, RESULT_ORDER, add_attachment, add_card,
-                               archive_card, attachments_of, card_logs, card_points,
-                               confirm_draft, create_draft, delete_attachment, delete_card,
-                               discard_draft, draft_points, due_count, get_card, get_draft,
-                               image_abs, link_attachments, list_cards, next_due_card,
-                               purge_attachments, purge_stale_drafts, stage_label,
-                               store_image, update_card)
+from ..services.review import (RESULT_LABELS, RESULT_ORDER, ATTACH_ANSWER, ATTACH_QUESTION,
+                               add_attachment, add_card, archive_card, attachments_of,
+                               card_logs, card_points, confirm_draft, create_draft,
+                               delete_attachment, delete_card, discard_draft, draft_points,
+                               due_count, get_card, get_draft, image_abs, link_attachments,
+                               list_cards, next_due_card, purge_attachments,
+                               purge_stale_drafts, stage_label, store_image, update_card)
 from ..services.review import review_card as record_review
 from ..services.review import review_stats
 from ..services.review_ocr import knowledge_candidates, recognize_mistake
@@ -61,13 +61,15 @@ def _points_map(card_ids):
 def _render_form(card, is_new):
     materials, knowledge = _link_options()
     linked = [] if is_new else card_points(card["id"])
-    attachments = [] if is_new else attachments_of(card_id=card["id"])
+    answer_images = [] if is_new else attachments_of(card_id=card["id"], slot=ATTACH_ANSWER)
+    question_images = [] if is_new else attachments_of(card_id=card["id"], slot=ATTACH_QUESTION)
     return render_template(
         "review_card_edit.html", page="review", card=card, is_new=is_new,
         subjects=leaf_subjects(), chapter_data=chapter_options(),
         materials=materials, knowledge=knowledge, linked_points=linked,
         logs=[] if is_new else card_logs(card["id"]),
-        attachments=attachments, attach_token=uuid.uuid4().hex,
+        attachments=answer_images, question_attachments=question_images,
+        attach_token=uuid.uuid4().hex,
     )
 
 
@@ -196,17 +198,18 @@ def upload_attachment():
     card_id = request.form.get("card_id", type=int)
     draft_id = request.form.get("draft_id", type=int)
     token = (request.form.get("token") or "").strip() or None
+    slot = (request.form.get("slot") or "answer").strip()
     if not (card_id or draft_id or token):
         return jsonify({"ok": False, "error": "缺少附件归属"}), 400
     saved = []
     for storage in files:
         try:
             saved.append(add_attachment(storage, card_id=card_id, draft_id=draft_id,
-                                        token=token))
+                                        token=token, slot=slot))
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
     return jsonify({"ok": True, "items": [
-        {"id": item["id"], "name": item["name"],
+        {"id": item["id"], "name": item["name"], "slot": item["slot"],
          "url": url_for("review.attachment_image", att_id=item["id"])}
         for item in saved]})
 
@@ -322,7 +325,8 @@ def ocr_confirm(draft_id):
         "review_ocr_confirm.html", page="review", draft=draft, candidates=candidates,
         subjects=leaf_subjects(), chapter_data=chapter_options(),
         materials=materials, knowledge_points=knowledge,
-        attachments=attachments_of(draft_id=draft_id),
+        attachments=attachments_of(draft_id=draft_id, slot=ATTACH_ANSWER),
+        question_attachments=attachments_of(draft_id=draft_id, slot=ATTACH_QUESTION),
         ocr=provider_status(), stats=review_stats(),
     )
 
@@ -433,7 +437,9 @@ def session():
 
     card["stage_label"] = stage_label(card)
     context["points"] = card_points(card["id"])
-    context["attachments"] = attachments_of(card_id=card["id"])
+    context["attachments"] = attachments_of(card_id=card["id"], slot=ATTACH_ANSWER)
+    context["question_attachments"] = attachments_of(card_id=card["id"],
+                                                     slot=ATTACH_QUESTION)
     if card["material_id"]:
         context["material"] = query("SELECT id, title FROM materials WHERE id = ?",
                                     (card["material_id"],), one=True)

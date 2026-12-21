@@ -16,7 +16,7 @@ from datetime import datetime
 from .config import CHAPTER_SEED, CHAPTER_SEED_VERSION, DATA_DIR, DB_PATH, MATH2_EXCLUDE
 
 BACKUP_DIR = os.path.join(DATA_DIR, "backups")
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 
 # 旧版本曾内置过真实姓名 / 院校。升级时要把这两项换回中性占位，
 # 这里只保存旧值的 SHA-256，源码与仓库里不再出现真实个人信息。
@@ -42,6 +42,8 @@ NEW_COLUMNS = [
     ("import_drafts", "page_total", "INTEGER"),
     ("import_drafts", "source_name", "TEXT"),
     ("review_cards", "image_path", "TEXT"),
+    # 附图区分题干 / 答案：旧数据一律按答案附图处理
+    ("review_attachments", "slot", "TEXT NOT NULL DEFAULT 'answer'"),
 ]
 
 # 新版本新增的表：全部使用 IF NOT EXISTS，重复执行不会破坏已有数据
@@ -126,6 +128,7 @@ NEW_TABLES = {
             card_id    INTEGER REFERENCES review_cards(id) ON DELETE CASCADE,
             draft_id   INTEGER REFERENCES review_drafts(id) ON DELETE CASCADE,
             token      TEXT,
+            slot       TEXT NOT NULL DEFAULT 'answer',
             image_path TEXT NOT NULL,
             sort_order INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL

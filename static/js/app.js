@@ -358,9 +358,7 @@
 
     Array.prototype.forEach.call(zones, function (zone) {
       var input = document.querySelector(zone.getAttribute("data-input") || "");
-      var appendTo = zone.getAttribute("data-append-to") || "";
-      var list = appendTo ? document.querySelector(appendTo)
-                          : zone.querySelector("[data-attach-list]");
+      var list = zone.querySelector("[data-attach-list]");
       var hint = zone.querySelector("[data-attach-hint]");
       var uploadUrl = zone.getAttribute("data-upload");
       if (!input || !list || !uploadUrl) return;
@@ -406,6 +404,8 @@
         if (cardId) form.append("card_id", cardId);
         if (draftId) form.append("draft_id", draftId);
         if (token) form.append("token", token);
+        var slot = zone.getAttribute("data-slot");
+        if (slot) form.append("slot", slot);
         say("正在保存图片…");
         fetch(uploadUrl, { method: "POST", body: form, credentials: "same-origin" })
           .then(function (response) { return response.json(); })
@@ -431,25 +431,30 @@
         upload(files);
       });
 
-      ["dragenter", "dragover"].forEach(function (name) {
-        input.addEventListener(name, function (event) {
-          if (event.dataTransfer && event.dataTransfer.types.indexOf("Files") < 0) return;
-          event.preventDefault();
-          zone.classList.add("is-dragging");
+      // 拖入：文本框和附图区本身都接收，落到哪个区就进哪个区
+      function bindDrop(target) {
+        ["dragenter", "dragover"].forEach(function (name) {
+          target.addEventListener(name, function (event) {
+            if (event.dataTransfer && event.dataTransfer.types.indexOf("Files") < 0) return;
+            event.preventDefault();
+            zone.classList.add("is-dragging");
+          });
         });
-      });
-      ["dragleave", "dragend", "drop"].forEach(function (name) {
-        input.addEventListener(name, function () { zone.classList.remove("is-dragging"); });
-      });
-      input.addEventListener("drop", function (event) {
-        var files = event.dataTransfer && event.dataTransfer.files;
-        if (!files || !files.length) return;
-        event.preventDefault();
-        upload(files);
-      });
+        ["dragleave", "dragend", "drop"].forEach(function (name) {
+          target.addEventListener(name, function () { zone.classList.remove("is-dragging"); });
+        });
+        target.addEventListener("drop", function (event) {
+          var files = event.dataTransfer && event.dataTransfer.files;
+          if (!files || !files.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          upload(files);
+        });
+      }
 
-      if (appendTo || list.getAttribute("data-bound") === "1") return;
-      list.setAttribute("data-bound", "1");
+      bindDrop(input);
+      bindDrop(zone);
+
       list.addEventListener("click", function (event) {
         var target = event.target;
         if (!target || typeof target.closest !== "function") return;

@@ -73,6 +73,10 @@ def remove_image(rel_path):
 
 # ------------------------------------------------------------ 答案 / 题干附图
 
+ATTACH_QUESTION = "question"
+ATTACH_ANSWER = "answer"
+
+
 def _path_shared(rel_path):
     """同一张图可能被错题原图、草稿、附图同时引用，全部不用了才删文件。"""
     if not rel_path:
@@ -85,29 +89,36 @@ def _path_shared(rel_path):
     return False
 
 
-def _owner_sql(card_id=None, draft_id=None, token=None):
-    return ("card_id IS ? AND draft_id IS ? AND token IS ?", (card_id, draft_id, token))
+def _owner_sql(card_id=None, draft_id=None, token=None, slot=None):
+    sql = "card_id IS ? AND draft_id IS ? AND token IS ?"
+    args = [card_id, draft_id, token]
+    if slot:
+        sql += " AND slot = ?"
+        args.append(slot)
+    return sql, tuple(args)
 
 
-def attachments_of(card_id=None, draft_id=None, token=None):
-    sql, args = _owner_sql(card_id, draft_id, token)
+def attachments_of(card_id=None, draft_id=None, token=None, slot=None):
+    sql, args = _owner_sql(card_id, draft_id, token, slot)
     return [dict(row) for row in query(
-        "SELECT id, image_path FROM review_attachments WHERE %s ORDER BY sort_order, id" % sql,
-        args)]
+        "SELECT id, image_path, slot FROM review_attachments WHERE %s "
+        "ORDER BY sort_order, id" % sql, args)]
 
 
-def add_attachment(storage, card_id=None, draft_id=None, token=None):
-    """保存一张附图；返回 {id, image_path, name}，不触发 OCR。"""
+def add_attachment(storage, card_id=None, draft_id=None, token=None, slot=ATTACH_ANSWER):
+    """保存一张附图；slot 区分题干 / 答案，不触发 OCR。"""
+    if slot not in (ATTACH_QUESTION, ATTACH_ANSWER):
+        slot = ATTACH_ANSWER
     rel_path, original = store_image(storage)
-    sql, args = _owner_sql(card_id, draft_id, token)
+    sql, args = _owner_sql(card_id, draft_id, token, slot)
     order = query("SELECT COALESCE(MAX(sort_order), 0) AS n FROM review_attachments "
                   "WHERE %s" % sql, args, one=True)["n"] + 1
     att_id = execute(
-        """INSERT INTO review_attachments (card_id, draft_id, token, image_path,
+        """INSERT INTO review_attachments (card_id, draft_id, token, slot, image_path,
                                            sort_order, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (card_id, draft_id, token, rel_path, order, now_str()))
-    return {"id": att_id, "image_path": rel_path, "name": original}
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (card_id, draft_id, token, slot, rel_path, order, now_str()))
+    return {"id": att_id, "image_path": rel_path, "name": original, "slot": slot}
 
 
 def delete_attachment(att_id):
