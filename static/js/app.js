@@ -476,6 +476,7 @@
         (items || []).forEach(function (item) {
           var figure = document.createElement("figure");
           figure.className = "attach-item";
+          if (list.classList.contains("is-panel")) figure.className = "attach-item wide";
           var image = document.createElement("img");
           image.alt = "附图";
           image.src = item.url;

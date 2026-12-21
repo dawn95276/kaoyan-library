@@ -18,11 +18,11 @@ from ..services.chapters import leaf_subjects
 from ..services.knowledge import chapter_options, classify
 from ..services.ocr import provider_status
 from ..services.review import (RESULT_LABELS, RESULT_ORDER, ATTACH_ANSWER, ATTACH_QUESTION,
-                               add_attachment, add_card, archive_card, attachments_of,
-                               card_logs, card_points, confirm_draft, create_draft,
-                               delete_attachment, delete_card, discard_draft, draft_points,
-                               due_count, get_card, get_draft, image_abs, link_attachments,
-                               list_cards, next_due_card, purge_attachments,
+                               add_attachment, add_card, archive_card, attachments_map,
+                               attachments_of, card_logs, card_points, confirm_draft,
+                               create_draft, delete_attachment, delete_card, discard_draft,
+                               draft_points, due_count, get_card, get_draft, image_abs,
+                               link_attachments, list_cards, next_due_card, purge_attachments,
                                purge_stale_drafts, stage_label, store_image, update_card)
 from ..services.review import review_card as record_review
 from ..services.review import review_stats
@@ -105,10 +105,14 @@ def index():
 
     cards = list_cards(subject_slug, keyword, scope, point_id=point_id)
     points_map = _points_map([card["id"] for card in cards])
+    image_map = attachments_map([card["id"] for card in cards])
     for card in cards:
         card["stage_label"] = stage_label(card)
         card["answer_excerpt"] = (card["answer"] or "").strip()[:90]
         card["points"] = points_map.get(card["id"], [])
+        pair = image_map.get(card["id"], {})
+        card["question_images"] = pair.get(ATTACH_QUESTION, [])
+        card["answer_images"] = pair.get(ATTACH_ANSWER, [])
 
     return render_template(
         "review.html", page="review", cards=cards, stats=review_stats(),

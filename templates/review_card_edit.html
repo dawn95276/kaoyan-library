@@ -24,13 +24,13 @@
         <textarea name="question" id="questionBox" rows="4" required
                   placeholder="抄题干或写清题号，例如：求 lim(x→0) (1-cos x)/x²">{{ card.question }}</textarea>
       </label>
-      {% with zone_input='#questionBox', zone_label='题干附图', zone_slot='question', zone_attachments=question_attachments, zone_card=card.id, zone_draft=None, zone_token=attach_token %}
+      {% with zone_input='#questionBox', zone_label='题干附图', zone_slot='question', zone_style='panel', zone_attachments=question_attachments, zone_card=card.id, zone_draft=None, zone_token=attach_token %}
         {% include '_attach_zone.html' %}
       {% endwith %}
       <label>答案 / 解析
         <textarea name="answer" id="answerBox" rows="5" placeholder="正确答案与关键步骤（复习时用来核对）">{{ card.answer }}</textarea>
       </label>
-      {% with zone_input='#answerBox', zone_label='答案附图', zone_slot='answer', zone_attachments=attachments, zone_card=card.id, zone_draft=None, zone_token=attach_token %}
+      {% with zone_input='#answerBox', zone_label='答案附图', zone_slot='answer', zone_style='panel', zone_attachments=attachments, zone_card=card.id, zone_draft=None, zone_token=attach_token %}
         {% include '_attach_zone.html' %}
       {% endwith %}
       <label>错因

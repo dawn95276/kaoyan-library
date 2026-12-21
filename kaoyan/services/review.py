@@ -105,6 +105,21 @@ def attachments_of(card_id=None, draft_id=None, token=None, slot=None):
         "ORDER BY sort_order, id" % sql, args)]
 
 
+def attachments_map(card_ids):
+    """批量取多道错题的附图（列表页用），按题干 / 答案分组。"""
+    if not card_ids:
+        return {}
+    rows = query("SELECT id, card_id, slot FROM review_attachments "
+                 "WHERE card_id IN (%s) ORDER BY sort_order, id"
+                 % ",".join(["?"] * len(card_ids)), list(card_ids))
+    grouped = {}
+    for row in rows:
+        bucket = grouped.setdefault(row["card_id"], {ATTACH_QUESTION: [], ATTACH_ANSWER: []})
+        bucket.setdefault(row["slot"] or ATTACH_ANSWER, []).append(
+            {"id": row["id"], "slot": row["slot"] or ATTACH_ANSWER})
+    return grouped
+
+
 def add_attachment(storage, card_id=None, draft_id=None, token=None, slot=ATTACH_ANSWER):
     """保存一张附图；slot 区分题干 / 答案，不触发 OCR。"""
     if slot not in (ATTACH_QUESTION, ATTACH_ANSWER):

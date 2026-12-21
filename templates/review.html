@@ -113,6 +113,22 @@
         <span class="due-chip {{ 'is-over' if card.due_delta is not none and card.due_delta <= 0 }}">{{ card.due_label }}</span>
       </div>
       <h3>{{ card.question }}</h3>
+      {% if card.question_images or card.answer_images %}
+      <div class="item-attach-row">
+        {% for item in card.question_images[:3] %}
+        <a class="item-attach" href="{{ url_for('review.attachment_image', att_id=item.id) }}"
+           data-zoom="{{ url_for('review.attachment_image', att_id=item.id) }}" title="题干附图">
+          <img src="{{ url_for('review.attachment_image', att_id=item.id) }}" alt="题干附图" loading="lazy">
+        </a>
+        {% endfor %}
+        {% for item in card.answer_images[:3] %}
+        <a class="item-attach" href="{{ url_for('review.attachment_image', att_id=item.id) }}"
+           data-zoom="{{ url_for('review.attachment_image', att_id=item.id) }}" title="答案附图">
+          <img src="{{ url_for('review.attachment_image', att_id=item.id) }}" alt="答案附图" loading="lazy">
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
       {% if card.answer_excerpt %}<p class="review-item-answer">{{ card.answer_excerpt }}</p>{% endif %}
       {% if card.reason %}<p class="review-item-reason">{{ icon('sparkle', 12) }} 错因：{{ card.reason }}</p>{% endif %}
       {% if card.points %}

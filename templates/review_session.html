@@ -51,15 +51,12 @@
     </a>
     {% endif %}
     {% if question_attachments %}
-    <details class="session-attach-fold">
-      <summary>题干附图 {{ question_attachments|length }} 张</summary>
-      <div class="session-attach-row">
-        {% for item in question_attachments %}
-        <img class="session-attach" src="{{ url_for('review.attachment_image', att_id=item.id) }}"
-             alt="题干附图" data-zoom="{{ url_for('review.attachment_image', att_id=item.id) }}">
-        {% endfor %}
-      </div>
-    </details>
+    <div class="session-attach-row">
+      {% for item in question_attachments %}
+      <img class="session-attach" src="{{ url_for('review.attachment_image', att_id=item.id) }}"
+           alt="题干附图" data-zoom="{{ url_for('review.attachment_image', att_id=item.id) }}">
+      {% endfor %}
+    </div>
     {% endif %}
   </div>
 

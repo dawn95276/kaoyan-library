@@ -9,9 +9,9 @@
     <span>{{ icon('upload', 12) }} {{ zone_label }}</span>
     <small>在框里 Ctrl+V 粘贴，或把图片拖进来，可多张</small>
   </div>
-  <div class="attach-list" data-attach-list>
+  <div class="attach-list{% if zone_style == 'panel' %} is-panel{% endif %}" data-attach-list>
     {% for item in zone_attachments %}
-    <figure class="attach-item">
+    <figure class="attach-item{% if zone_style == 'panel' %} wide{% endif %}">
       <img src="{{ url_for('review.attachment_image', att_id=item.id) }}" alt="附图" data-zoom>
       <button class="attach-remove" type="button" data-attach-id="{{ item.id }}" title="移除这张">×</button>
     </figure>
